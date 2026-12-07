@@ -80,7 +80,7 @@ Implemented on the `security/hardening-v1` branch:
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-Latest previously verified successful CI evidence is run 47767180684 for commit 161e78a0b38d829cfce5abc89dbbce8e5aee2b51: 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; both images built; npm audit reported zero vulnerabilities. Additional regression tests and worker-authentication changes were committed after that run; the current head must receive a fresh successful CI run before merge. Re-run CI on the final submission commit because dependency and CI results can change.
+Latest CI validation for commit 127e36a7e4e7570cd11eb203d51f385751256843 succeeded on both push run 47776367438 and pull-request run 47776373086. The workflow passed JavaScript syntax checks, Docker Compose validation, both Docker image builds, all 15 tests (15 passed, 0 failed), and `npm audit` (0 vulnerabilities). Re-run CI on the final submission commit because dependency and CI results can change.
 
 ## 7. Known limitations — disclose clearly
 
