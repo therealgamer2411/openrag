@@ -141,6 +141,10 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 - Production P2P transport, automatic peer discovery, resilient routing, and decentralized coordination (the separate browser mesh lab is experimental only).
 - Desktop and mobile agents with explicit consent, safe resource limits, and authenticated task participation.
 
+## Delivery handoff
+
+Review [DELIVERY_HANDOFF.md](docs/DELIVERY_HANDOFF.md) for setup, CI evidence, manual acceptance checks, scope exclusions, and known limitations before submission.
+
 ## Contributing and license
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the current audit record.
