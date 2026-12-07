@@ -137,3 +137,7 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 ## Contributing and license
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses.
+
+## Open-source program preparation
+
+Maintainers considering the Claude for Open Source program can review [the application preparation brief](docs/CLAUDE_FOR_OSS_APPLICATION.md). It records the current project scope, verified reach snapshot, draft answers, and remaining submission checks. It does not imply program eligibility or endorsement.
