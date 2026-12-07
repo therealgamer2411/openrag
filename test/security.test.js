@@ -1,7 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { safeEqual, cleanText, clampNumber, makePublicMetrics } = require('../server');
+const { once } = require('node:events');
+const { io: clientIo } = require('socket.io-client');
+const { createApplication, safeEqual, cleanText, clampNumber, makePublicMetrics } = require('../server');
 
 test('safeEqual compares equal strings and rejects different values', () => {
   assert.equal(safeEqual('a'.repeat(32), 'a'.repeat(32)), true);
@@ -31,4 +33,35 @@ test('public metrics expose aggregate node data without socket ids or runtime pa
   assert.equal(metrics.mapData[0].id, 'node-1');
   assert.equal(Object.hasOwn(metrics.mapData[0], 'socketId'), false);
   assert.equal(Object.hasOwn(metrics.mapData[0], 'runtimes'), false);
+});
+
+test('Socket.IO rejects invalid role tokens and rejects workload execution in safe mode', async t => {
+  process.env.OPENRAG_GUEST_TOKEN = 'g'.repeat(48);
+  process.env.OPENRAG_WORKER_TOKEN = 'w'.repeat(48);
+  process.env.OPENRAG_DEVELOPER_TOKEN = 'd'.repeat(48);
+  process.env.ALLOWED_ORIGINS = 'http://localhost';
+  const runtime = createApplication();
+  await new Promise(resolve => runtime.server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await runtime.close();
+  });
+  const address = runtime.server.address();
+  const url = 'http://127.0.0.1:' + address.port;
+
+  const invalid = clientIo(url, { auth: { role: 'developer', token: 'invalid' }, reconnection: false, timeout: 2000 });
+  const [authError] = await once(invalid, 'connect_error');
+  assert.match(authError.message, /Unauthorized/);
+  invalid.close();
+
+  const developer = clientIo(url, {
+    auth: { role: 'developer', token: process.env.OPENRAG_DEVELOPER_TOKEN },
+    reconnection: false,
+    timeout: 2000
+  });
+  await once(developer, 'connect');
+  const rejected = once(developer, 'JOB_REJECTED');
+  developer.emit('JOB_CREATE', { data: 'return process.env', runtime: 'javascript' });
+  const [response] = await rejected;
+  assert.match(response.reason, /disabled/i);
+  developer.close();
 });
