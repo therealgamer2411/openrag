@@ -19,6 +19,9 @@ compatible when `OPENRAG_WORKER_IDENTITY_KEY_FILE` is not configured.
 5. The worker submits the proof to `POST /api/worker/identity/verify`.
 6. The Coordinator consumes the challenge before asynchronous persistence,
    verifies the proof, and atomically stores the public key and fingerprint.
+7. After enrollment, every worker HTTP API request must carry an Ed25519
+   signature over the worker ID, HTTP method, API path, timestamp, unique nonce,
+   and canonical request-body hash. The existing bearer token remains required.
 
 A challenge can be used only once. An enrolled worker cannot silently replace
 its key; a different key receives HTTP 409 and requires a future explicit
@@ -56,12 +59,17 @@ bounds pending challenges to 10,000. Expired challenges are pruned when a new
 challenge is requested. Challenge state is intentionally in memory; after a
 Coordinator restart, workers simply request a fresh challenge.
 
+For enrolled workers, signed HTTP requests use a 30-second clock-skew window.
+Each request nonce is persisted with the worker identity record before the API
+handler runs, retained for 60 seconds, and bounded to the most recent 512
+nonces per worker. A duplicate nonce is rejected, including after a Coordinator
+restart.
+
 ## Security boundaries
 
-This proves possession of the enrolled private key and pins the public key to
-a worker ID. It does not yet change task-claim authorization or completion
-authorization: existing per-worker bearer tokens remain required and remain
-the authority for those endpoints. It does not bind a WebRTC/PeerJS peer ID
+This proves possession of the enrolled private key, pins the public key to a
+worker ID, and binds authenticated worker API requests to that key. Existing
+per-worker bearer tokens remain required as a second authentication factor. It does not bind a WebRTC/PeerJS peer ID
 yet, and a software key does not prove hardware identity or machine integrity.
 
 Key rotation/revocation, hardware-backed keys, Sybil resistance, transactional
