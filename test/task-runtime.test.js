@@ -45,6 +45,7 @@ test('Docker command denies network and constrains container resources', () => {
   assert.ok(args.includes('--cap-drop=ALL'));
   assert.ok(args.includes('--memory=256m'));
   assert.ok(args.includes('--pids-limit=32'));
+  assert.ok(args.includes('--network=none'));
   assert.throws(() => buildDockerArgs('shell', 10000), /Unsupported runtime/);
 });
 
@@ -85,4 +86,17 @@ test('HTTP API authenticates developers and leases work only to workers', async 
   assert.equal(finalTask.status, 'completed');
   assert.equal(finalTask.result.stdout, '4');
   assert.equal(finalTask.code, undefined);
+});
+
+test('task retry budget terminates after three failed worker attempts', async t => {
+  const store = new TaskStore(tempState(t), { leaseMs: 5000 });
+  const task = await store.create({ runtime: 'python', code: 'print(1)' });
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const leased = await store.claim('worker-' + attempt);
+    assert.equal(leased.attempts, attempt);
+    const failed = await store.fail(task.id, 'worker-' + attempt, 'sandbox failed');
+    if (attempt < 3) assert.equal(failed.status, 'queued');
+    else assert.equal(failed.status, 'failed');
+  }
+  assert.equal(await store.claim('worker-final'), null);
 });
