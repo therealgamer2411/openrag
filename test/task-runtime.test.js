@@ -68,22 +68,40 @@ test('HTTP API authenticates developers and leases work only to workers', async 
   });
   assert.equal(createdResponse.status, 202);
   const created = (await createdResponse.json()).task;
+  const secondResponse = await fetch(base + '/api/jobs', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_DEVELOPER_TOKEN },
+    body: JSON.stringify({ runtime: 'javascript', code: 'console.log(5+5)' })
+  });
+  assert.equal(secondResponse.status, 202);
+  const secondTask = (await secondResponse.json()).task;
   const heartbeatResponse = await fetch(base + '/api/worker/heartbeat', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
     body: JSON.stringify({ workerId: 'test-worker', cpuUsage: 5, memoryUsage: 20 })
   });
   assert.equal(heartbeatResponse.status, 200);
-  const claimResponse = await fetch(base + '/api/worker/claim', {
+  const claimRequest = () => fetch(base + '/api/worker/claim', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
     body: JSON.stringify({ workerId: 'test-worker' })
   });
-  const claimed = (await claimResponse.json()).task;
+  const claimResponses = await Promise.all([claimRequest(), claimRequest()]);
+  assert.deepEqual(claimResponses.map(response => response.status).sort(), [200, 409]);
+  const acceptedClaim = claimResponses.find(response => response.status === 200);
+  const claimed = (await acceptedClaim.json()).task;
   assert.equal(claimed.id, created.id);
   const completeResponse = await fetch(base + '/api/worker/complete', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
     body: JSON.stringify({ workerId: 'test-worker', taskId: created.id, result: { stdout: '4', stderr: '', exitCode: 0 } })
   });
   assert.equal(completeResponse.status, 200);
+  const nextClaimResponse = await claimRequest();
+  assert.equal(nextClaimResponse.status, 200);
+  const nextClaim = (await nextClaimResponse.json()).task;
+  assert.equal(nextClaim.id, secondTask.id);
+  const secondCompleteResponse = await fetch(base + '/api/worker/complete', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
+    body: JSON.stringify({ workerId: 'test-worker', taskId: secondTask.id, result: { stdout: '10', stderr: '', exitCode: 0 } })
+  });
+  assert.equal(secondCompleteResponse.status, 200);
   const finalResponse = await fetch(base + '/api/jobs/' + created.id, {
     headers: { authorization: 'Bearer ' + process.env.OPENRAG_DEVELOPER_TOKEN }
   });
