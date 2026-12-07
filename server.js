@@ -44,8 +44,7 @@ function validateConfiguration() {
   const ROLE_TOKENS = getRoleTokens();
   const workerTokenMap = getWorkerTokenMap();
   const ALLOWED_ORIGINS = getAllowedOrigins();
-  const requiredTokens = { guest: ROLE_TOKENS.guest, developer: ROLE_TOKENS.developer };
-  if (!workerTokenMap) requiredTokens.worker = ROLE_TOKENS.worker;
+  const requiredTokens = ROLE_TOKENS;
   const missing = Object.entries(requiredTokens).filter(([, value]) => !value || value.length < 32 || value === 'SET_ME').map(([key]) => key);
   if (missing.length) throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', '));
   const credentialValues = [...Object.values(requiredTokens), ...(workerTokenMap ? Object.values(workerTokenMap) : [])];
@@ -247,7 +246,6 @@ function createApplication(options = {}) {
   io.use((socket, next) => {
     const auth = socket.handshake.auth || {}, role = auth.role;
     const tokens = getRoleTokens();
-    if (role === 'worker' && getWorkerTokenMap()) return next(new Error('Worker agents must use their per-device HTTP credential'));
     if (!Object.hasOwn(tokens, role) || !safeEqual(auth.token, tokens[role])) return next(new Error('Unauthorized: valid role token required'));
     const remoteAddress = socket.handshake.address || 'unknown', count = connectionCounts.get(remoteAddress) || 0;
     if (count >= MAX_CONNECTIONS_PER_IP) return next(new Error('Connection limit reached'));
