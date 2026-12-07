@@ -121,7 +121,7 @@ Supported runtimes are `javascript` and `python`. Source is limited to 64 KiB an
 
 ## Result verification
 
-A successful worker response is not immediately published as completed. The coordinator requires matching output from distinct worker IDs; read [the result-verification protocol](docs/RESULT_VERIFICATION.md) for the state machine, threat model, and limitations.
+The coordinator signs every task lease with Ed25519; workers verify the signature and source hash before executing code. See [TASK_MANIFESTS.md](docs/TASK_MANIFESTS.md) for key setup and [RESULT_VERIFICATION.md](docs/RESULT_VERIFICATION.md) for the cross-worker quorum, state machine, and trust limitations. A successful worker response is not immediately published as completed: the coordinator requires matching output from distinct worker IDs.
 
 ## Persistence Lab
 
