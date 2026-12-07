@@ -77,11 +77,12 @@ Implemented across the `security/hardening-v1` hardening branch and the `securit
 - Authenticated task submission, per-worker credential checks, worker heartbeat/claim/completion/failure, and task-status API; overlapping claims from one worker are rejected.
 - Cross-worker reproducibility quorum: two distinct worker IDs must match on stdout and exit status before a task is marked completed; a third distinct worker can resolve disagreement with a 2-of-3 majority.
 - Opt-in Node.js worker agent with basic host telemetry.
+- Ed25519-signed task manifests binding task ID, worker ID, runtime, source hash, timeout, phase, creation time, and lease expiry; worker agents verify the signature before executing source.
 - JavaScript and Python execution in disposable Docker containers with no network, read-only root filesystem, non-root UID, dropped capabilities, no-new-privileges, resource limits, bounded output, and hard timeouts.
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-The follow-up verification branch passed CI on both push run [47789512997](https://github.com/therealgamer2411/openrag/actions/runs/47789512997) and pull-request run [47789543394](https://github.com/therealgamer2411/openrag/actions/runs/47789543394), for head `b897330b45e141dd922588a78f3b4704a43f61b1`: 18 tests passed, 0 failed; both Docker images built; Compose validation and JavaScript syntax checks passed; `npm audit` reported 0 vulnerabilities. Re-run CI on any later code changes and on the final merge commit.
+The cross-worker verification implementation passed CI on push run [47789512997](https://github.com/therealgamer2411/openrag/actions/runs/47789512997) and pull-request run [47789543394](https://github.com/therealgamer2411/openrag/actions/runs/47789543394), for head `b897330b45e141dd922588a78f3b4704a43f61b1`: 18 tests passed, 0 failed; both Docker images built; Compose validation and JavaScript syntax checks passed; `npm audit` reported 0 vulnerabilities. Ed25519 task-manifest signing and worker verification were added afterward and require their own successful CI run before merge.
 
 ## 7. Known limitations — disclose clearly
 
@@ -103,6 +104,7 @@ The follow-up verification branch passed CI on both push run [47789512997](https
 - [ ] Merge or otherwise publish the reviewed changes to the default branch only after final human review and CI success.
 - [ ] Re-run CI on the final default-branch commit and preserve the run URL.
 - [ ] Review the cross-worker verification protocol and its Sybil limitations in [RESULT_VERIFICATION.md](RESULT_VERIFICATION.md).
+- [ ] Generate and protect the Ed25519 coordinator private key; distribute only the public key to worker hosts, following [TASK_MANIFESTS.md](TASK_MANIFESTS.md).
 - [ ] Gather genuine public evidence for reach and impact; do not substitute personal commits in an owned repository for external merged contributions.
 - [ ] Refresh the public reach snapshot immediately before submission.
 - [ ] Review the final application text for accuracy and submit it personally.
