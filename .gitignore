@@ -12,3 +12,6 @@ playwright-report/
 test-results/
 persistence-lab/data/
 data/
+
+# Generated Ed25519 task-manifest keys must never be committed.
+/keys/*.pem
