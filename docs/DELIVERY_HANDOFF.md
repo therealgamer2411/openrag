@@ -88,9 +88,9 @@ The corresponding pull-request CI runs are linked from PRs #3, #4, and #5. CI co
 
 The three-device WebRTC test has not been performed by CI. Browser automation cannot prove real-world NAT traversal, radio/network behavior, or background survival on physical mobile devices.
 
-## 5. Scope exclusions
+## 5. Handoff scope
 
-Stars, points, rewards, wallets, billing, and settlement are intentionally excluded from this handoff. They are not prerequisites for the software prototype submission and are not implemented as a production accounting system.
+This handoff focuses on the source code, reproducible setup, security boundaries, automated validation evidence, and the remaining technical acceptance checks. Public communications and launch activity are handled separately from this engineering checklist.
 
 ## 6. Known limitations
 
