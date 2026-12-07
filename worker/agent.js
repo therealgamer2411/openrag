@@ -28,6 +28,14 @@ async function api(path, body) {
 }
 async function main() {
   console.log('[OpenRAG worker] id=' + WORKER_ID + ' coordinator=' + base.origin);
+  const sendHeartbeat = () => api('/api/worker/heartbeat', {
+    workerId: WORKER_ID,
+    cpuUsage: Math.min(100, Math.round((os.loadavg()[0] / Math.max(os.cpus().length, 1)) * 100)),
+    memoryUsage: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 100)
+  }).catch(error => console.warn('[OpenRAG worker] heartbeat: ' + error.message));
+  await sendHeartbeat();
+  const heartbeatTimer = setInterval(sendHeartbeat, 10000);
+  process.on('exit', () => clearInterval(heartbeatTimer));
   while (!stopping) {
     try {
       const claim = await api('/api/worker/claim', { workerId: WORKER_ID });
