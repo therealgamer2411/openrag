@@ -2,7 +2,7 @@
 
 ## Project status
 
-OpenRAG is experimental software and is not currently recommended for production deployment or for executing untrusted workloads.
+OpenRAG is experimental software and is not currently recommended for production deployment or for executing untrusted workloads. The current root application has no authentication/authorization layer for its Socket.IO node/job event handlers, permits broad cross-origin access, and executes received JavaScript in the browser using `new Function()` (the Python path uses Pyodide). The JavaScript path is not an isolated sandbox. Treat any coordinator as fully trusted and do not connect to an untrusted coordinator or send sensitive data.
 
 ## Reporting a vulnerability
 

@@ -85,7 +85,7 @@ The Persistence Lab has its own instructions in [`persistence-lab/README.md`](pe
 
 ## Security and trust boundaries
 
-OpenRAG is experimental. Do not expose an instance to the public internet or use it to execute untrusted workloads without adding and independently reviewing appropriate security controls.
+OpenRAG is experimental and the current root application has important, known security gaps: the Socket.IO server currently accepts node/job events without an authentication and authorization layer, the server and Socket.IO configuration allow broad cross-origin access, and browser workers execute received JavaScript through `new Function()` or Python through Pyodide. The JavaScript path is not an isolated sandbox. A malicious or compromised coordinator could therefore cause code to run in a connected user's browser context. Do not expose an instance to the public internet, connect to an untrusted coordinator, submit sensitive data, or execute untrusted workloads until these issues are addressed and independently reviewed.
 
 Before production use, the project needs, at minimum:
 
