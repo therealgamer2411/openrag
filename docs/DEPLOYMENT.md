@@ -3,8 +3,8 @@
 ## Coordinator with Docker Compose
 
 1. Copy `.env.example` to `.env`.
-2. Generate independent 32+ character guest and developer secrets. Never use the example placeholder values.
-3. Generate a different 32+ character secret for each worker and set `OPENRAG_WORKER_TOKENS` to a JSON object mapping each exact worker ID to its secret, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. When this map is configured, HTTP worker endpoints require the matching per-worker token; the shared `OPENRAG_WORKER_TOKEN` fallback is not used for those endpoints.
+2. Generate independent 32+ character guest, worker-role, and developer secrets. The worker-role token is used only by browser monitor sessions for telemetry when per-worker credentials are enabled. Never use the example placeholder values.
+3. Generate a different 32+ character secret for each standalone worker and set `OPENRAG_WORKER_TOKENS` to a JSON object mapping each exact worker ID to its secret, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. When this map is configured, HTTP worker endpoints require the matching per-worker token; the shared `OPENRAG_WORKER_TOKEN` remains available for browser telemetry but is not accepted by those HTTP worker endpoints.
 4. Set `ALLOWED_ORIGINS` to the exact public dashboard origin (for example `https://grid.example.com`).
 5. Set `OPENRAG_STATE_FILE=/app/data/openrag-state.json`.
 6. Start the coordinator:
