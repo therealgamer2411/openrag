@@ -17,7 +17,12 @@ The current `package-lock.json` contains 137 package entries including the root 
 | BSD-3-Clause | 2 |
 | Missing SPDX field | 1 |
 
-The entry `xmlhttprequest-ssl@2.1.2` has no license field in the lockfile. This is a metadata gap, not proof that the package is unlicensed. Verify its upstream license text and preserve the relevant notice before making a final legal representation. Do not silently classify it based only on a missing SPDX field.
+The entry `xmlhttprequest-ssl@2.1.2` has no license field in the lockfile. The upstream project repository includes an MIT license text, and the published package README identifies the package as MIT:
+
+- Upstream license file: https://github.com/mjwwit/node-XMLHttpRequest/blob/master/LICENSE
+- Package README: https://www.npmjs.com/package/xmlhttprequest-ssl?activeTab=readme
+
+This is a verified upstream MIT indication, but the lockfile's missing SPDX field remains a metadata gap. Preserve this record and re-check the exact package provenance if the dependency is upgraded or replaced.
 
 For a fresh audit, run:
 
@@ -44,7 +49,7 @@ The Lucide CDN reference is pinned to an explicit version rather than `@latest` 
 ## Maintainer release checklist
 
 - [ ] Verify the copyright ownership and authority to license all original project code under MIT.
-- [ ] Verify `xmlhttprequest-ssl@2.1.2` upstream license and record its notice.
+- [ ] Keep the `xmlhttprequest-ssl@2.1.2` missing-SPDX metadata issue documented and re-check exact provenance on upgrade.
 - [ ] Review transitive dependency licenses and any bundled/copied source or assets.
 - [ ] Confirm CDN asset versions and preserve their license notices.
 - [ ] Re-run this audit after dependency updates.
