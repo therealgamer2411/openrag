@@ -20,6 +20,22 @@ jobs:
       - run: npm ci
       - name: Verify Docker integration environment
         run: docker info
+      - name: Validate deployment manifests
+        run: |
+          cp .env.example .env
+          cp .env.worker.example .env.worker
+          docker compose config > /dev/null
+          docker compose -f docker-compose.worker.yml config > /dev/null
+      - name: Build coordinator and worker images
+        run: |
+          docker build -f Dockerfile -t openrag-coordinator:ci .
+          docker build -f Dockerfile.worker -t openrag-worker:ci .
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check worker/agent.js
+          node --check lib/task-store.js
+          node --check lib/docker-executor.js
       - run: npm test
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high
