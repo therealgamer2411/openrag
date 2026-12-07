@@ -18,6 +18,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
+      - name: Verify Docker integration environment
+        run: docker info
       - run: npm test
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high
