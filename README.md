@@ -1,53 +1,55 @@
 # OpenRAG Grid
 
-**OpenRAG Grid** is an experimental open-source research project exploring distributed computing: coordinating workloads across participating devices and making shared compute resources more accessible.
+**OpenRAG Grid** is an experimental open-source distributed-compute prototype maintained by **Mohamed Abdallah and Stack Core Systems / Media First**.
 
-Maintained by **Mohamed Abdallah and Stack Core Systems / Media First**.
+> **Status: runnable research prototype, not production infrastructure.** It now has a durable coordinator queue and an opt-in worker agent that executes jobs in disposable Docker containers. It is not yet a trustless P2P network, a multi-tenant cloud, or a production-grade compute marketplace.
 
-> **Status: experimental prototype.** The current release is a coordinator and dashboard prototype, not a production-ready decentralized compute network, trustless marketplace, or P2P mesh.
+## What works in this branch
 
-## Current implementation
+- Express + Socket.IO coordinator with separate guest, worker, and developer role tokens.
+- Exact-origin allowlisting, payload bounds, connection caps, and developer job-submission rate limits.
+- Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, and recovery of interrupted tasks after coordinator restart.
+- Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
+- Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
+- JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
+- Developer dashboard submits tasks through the authenticated API and displays returned output.
+- Baseline unit and HTTP integration tests plus GitHub Actions CI.
 
-- Node.js coordinator using Express and Socket.IO.
-- Role-token authentication for guest, worker, and developer connections.
-- Exact-origin allowlisting for browser connections.
-- Worker registration and bounded resource telemetry.
-- In-memory node/event state; state is lost when the process restarts.
-- Dashboard and prototype Cowries display. Cowries are not currency, payment, redeemable value, or a trusted accounting ledger.
-- A safe-mode UI that can connect workers and view coordinator telemetry.
+## Important security boundaries and limitations
 
-**Remote workload execution is disabled.** The previous browser-side JavaScript and Pyodide execution path was removed because browser dynamic-code execution and Pyodide are not sufficient isolation boundaries for arbitrary third-party workloads. The coordinator currently rejects job submissions and client-submitted results. Do not interpret the UI or roadmap as proof that workloads can currently be executed.
+The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
 
-A future runner must be a separately deployed and authenticated execution service with strong isolation and hard resource limits. A Web Worker or Node.js vm module alone is not sufficient.
+The worker token is currently a shared role token, not a per-device credential. A worker can report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, tenant isolation, or automated token revocation. Do not run confidential or safety-critical jobs.
 
-## Persistence Lab
-
-[persistence-lab/](persistence-lab/README.md) is a separate research area investigating browser/device lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. These experiments do not constitute a persistent P2P compute network.
+The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
 ## Architecture
 
 ```text
-Browser dashboard / worker client
-        |
-        | role-authenticated Socket.IO
-        v
-Node.js coordinator
-        +--> role token validation
-        +--> origin allowlist
-        +--> in-memory node registry
-        +--> bounded telemetry and event feed
-        +--> workload requests rejected in safe mode
-
-Persistence Lab (separate experiments)
-        +--> browser lifecycle probes
-        +--> service worker / background sync
-        +--> WebRTC witness experiment
-        +--> desktop / native adapter scaffolds
+Developer dashboard
+  | HTTPS + developer bearer token
+  v
+Coordinator API + Socket.IO
+  |-- role authentication / origin allowlist / rate limits
+  |-- durable JSON task store / leases / retry policy
+  |-- worker heartbeat and dashboard metrics
+  |
+  | HTTPS + worker bearer token
+  v
+Opt-in worker agent on dedicated VM
+  |-- claim task / report heartbeat
+  |-- Docker CLI
+  v
+Disposable execution container
+  |-- Node.js 22 or Python 3.12
+  |-- no network / read-only root / non-root / resource caps
+  v
+stdout + stderr + exit status -> coordinator
 ```
 
-## Run locally
+## Coordinator setup
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 20.18.1+ and npm.
 
 ```bash
 git clone https://github.com/therealgamer2411/openrag.git
@@ -56,56 +58,82 @@ npm ci
 cp .env.example .env
 ```
 
-Generate three different tokens, each at least 32 characters:
+Generate three different random secrets (run the command three times):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Set the generated values as OPENRAG_GUEST_TOKEN, OPENRAG_WORKER_TOKEN, and OPENRAG_DEVELOPER_TOKEN in .env. Set ALLOWED_ORIGINS to the exact origin(s) that serve the browser UI, for example http://localhost:3000. Do not use *.
+Set them as `OPENRAG_GUEST_TOKEN`, `OPENRAG_WORKER_TOKEN`, and `OPENRAG_DEVELOPER_TOKEN`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Never use a wildcard. Keep the `.env` file private.
 
-Then run:
+Start the coordinator:
 
 ```bash
 npm test
 npm start
 ```
 
-Open http://localhost:3000. The browser prompts for the token associated with the selected role. For a deployed instance, use HTTPS and set the exact deployed UI origin in ALLOWED_ORIGINS.
+Open `http://localhost:3000`. The UI prompts for the token corresponding to the selected role. In production, terminate TLS at a trusted reverse proxy and set the exact HTTPS dashboard origin.
 
-## Security
+Coordinator state is stored at `./data/openrag-state.json` by default. Back up this file securely. Do not commit it.
 
-See [SECURITY.md](SECURITY.md) and [SECURITY_DEPLOYMENT.md](SECURITY_DEPLOYMENT.md).
+## Worker setup
 
-Important limitations remain:
+Use a dedicated VM or machine with Docker Engine installed. Pre-pull the supported runtime images:
 
-- Shared role tokens are a basic access gate, not full user identity, individual accounts, or fine-grained tenant authorization.
-- In-memory state is volatile and not suitable for durable accounting.
-- There is no isolated workload runner, result verification, or production reward ledger.
-- Historical secrets must be rotated at their issuing providers; removing a secret file from the latest commit does not revoke it or remove it from Git history.
-- The security changes have not yet received an independent penetration test or production deployment validation.
+```bash
+docker pull node:22-alpine
+docker pull python:3.12-alpine
+```
 
-Do not deploy with placeholder tokens. Keep real .env files out of Git and rotate any credential that has ever been committed.
+Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL and the same worker role token configured on the coordinator, then start:
 
-## Tests and CI
+```bash
+docker compose -f docker-compose.worker.yml up --build -d
+```
 
-Run npm test for the Node.js built-in test suite. GitHub Actions runs the same test command on pushes and pull requests. These tests are a baseline, not a substitute for integration tests, threat modeling, or an independent security review.
+The compose service mounts the host Docker socket so the agent can launch isolated sibling containers. This grants the agent powerful host control. Never run it on a personal workstation or a server containing valuable secrets. Read [docs/WORKER_SECURITY.md](docs/WORKER_SECURITY.md) before enabling workers.
+
+To inspect logs:
+
+```bash
+docker compose -f docker-compose.worker.yml logs -f
+```
+
+## API overview
+
+All API calls use HTTPS in deployment and a bearer token.
+
+| Endpoint | Role | Purpose |
+|---|---|---|
+| `POST /api/jobs` | developer | Submit `{runtime, code, timeoutMs}` |
+| `GET /api/jobs` | developer | List recent jobs |
+| `GET /api/jobs/:id` | developer | Read status and result |
+| `POST /api/worker/heartbeat` | worker | Publish worker health |
+| `POST /api/worker/claim` | worker | Claim one queued task lease |
+| `POST /api/worker/complete` | worker | Submit output for current lease |
+| `POST /api/worker/fail` | worker | Report failed execution |
+
+Supported runtimes are `javascript` and `python`. Source is limited to 64 KiB and execution timeout to 15 seconds. Output is truncated to 32 KiB per stream. Jobs are retried up to three attempts.
+
+## Persistence Lab
+
+[`persistence-lab/`](persistence-lab/README.md) remains a separate research area exploring browser lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. It does not currently provide production P2P transport or background compute.
+
+## Tests and validation
+
+Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull requests. Tests cover token authentication, task lifecycle and recovery, API role checks, worker leasing, and Docker isolation flags. They do not replace running a real Docker worker, penetration testing, fuzzing, or reviewing the host threat model.
 
 ## Roadmap
 
-These are future goals, not completed features:
+- Per-device enrollment, revocation, and scoped credentials.
+- PostgreSQL/transactional storage and a distributed queue for multi-coordinator deployments.
+- MicroVM execution backend and signed workload manifests.
+- Independent result verification, reproducible execution, and abuse detection.
+- Tenant isolation, quotas, auditable accounting, and operational monitoring.
+- P2P transport and resilient decentralized coordination.
+- Desktop and mobile agents with explicit consent and safe resource limits.
 
-- Per-device identity, enrollment, token revocation, and finer-grained authorization.
-- Durable coordinator state, recovery, and observability.
-- Authenticated isolated runner service with CPU, memory, time, filesystem, network, and syscall limits.
-- Independent result verification and auditable accounting.
-- Peer-to-peer transport and resilient coordination.
-- Desktop and mobile agents with explicit consent, resource limits, privacy controls, and reliable stop/uninstall behavior.
+## Contributing and license
 
-## Contributing
-
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Security issues should be reported privately as described in [SECURITY.md](SECURITY.md).
-
-## Licensing
-
-Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies, CDN-hosted libraries, icons, and other externally maintained components retain their own licenses and notices.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses.
