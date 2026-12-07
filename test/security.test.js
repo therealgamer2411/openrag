@@ -141,6 +141,34 @@ test('worker identity enrollment pins a key and consumes coordinator challenges 
   assert.equal(verified.ok, true);
   assert.equal(runtime.identityStore.get('worker-enroll-1').fingerprint, verified.fingerprint);
 
+  const heartbeatBody = { workerId: 'worker-enroll-1', cpuUsage: 12, memoryUsage: 30 };
+  const unsignedHeartbeat = await fetch(url + '/api/worker/heartbeat', {
+    method: 'POST', headers, body: JSON.stringify(heartbeatBody)
+  });
+  assert.equal(unsignedHeartbeat.status, 401);
+
+  const { createWorkerRequestAuth } = require('../lib/worker-request-auth');
+  const signedHeaders = {
+    ...headers,
+    ...createWorkerRequestAuth({
+      privateKey: workerKeys.privateKey, workerId: 'worker-enroll-1',
+      method: 'POST', path: '/api/worker/heartbeat', body: heartbeatBody
+    })
+  };
+  const signedHeartbeat = await fetch(url + '/api/worker/heartbeat', {
+    method: 'POST', headers: signedHeaders, body: JSON.stringify(heartbeatBody)
+  });
+  assert.equal(signedHeartbeat.status, 200);
+  const replayedHeartbeat = await fetch(url + '/api/worker/heartbeat', {
+    method: 'POST', headers: signedHeaders, body: JSON.stringify(heartbeatBody)
+  });
+  assert.equal(replayedHeartbeat.status, 409);
+
+  const { WorkerIdentityStore } = require('../lib/worker-identity-store');
+  const reloadedIdentityStore = new WorkerIdentityStore(process.env.OPENRAG_WORKER_IDENTITIES_FILE);
+  assert.equal(await reloadedIdentityStore.consumeNonce('worker-enroll-1',
+    signedHeaders['x-openrag-worker-nonce']), false);
+
   const replay = await fetch(url + '/api/worker/identity/verify', {
     method: 'POST', headers,
     body: JSON.stringify({ workerId: 'worker-enroll-1', challengeId: challenge.challengeId, proof })
@@ -148,12 +176,19 @@ test('worker identity enrollment pins a key and consumes coordinator challenges 
   assert.equal(replay.status, 409);
 
   const replacement = crypto.generateKeyPairSync('ed25519');
-  const conflict = await fetch(url + '/api/worker/identity/challenge', {
-    method: 'POST', headers,
-    body: JSON.stringify({
-      workerId: 'worker-enroll-1',
-      publicKey: replacement.publicKey.export({ type: 'spki', format: 'pem' })
+  const replacementBody = {
+    workerId: 'worker-enroll-1',
+    publicKey: replacement.publicKey.export({ type: 'spki', format: 'pem' })
+  };
+  const replacementHeaders = {
+    ...headers,
+    ...createWorkerRequestAuth({
+      privateKey: workerKeys.privateKey, workerId: 'worker-enroll-1',
+      method: 'POST', path: '/api/worker/identity/challenge', body: replacementBody
     })
+  };
+  const conflict = await fetch(url + '/api/worker/identity/challenge', {
+    method: 'POST', headers: replacementHeaders, body: JSON.stringify(replacementBody)
   });
   assert.equal(conflict.status, 409);
   assert.equal(runtime.identityStore.list().length, 1);
