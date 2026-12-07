@@ -60,8 +60,8 @@ The project is early-stage and currently has no demonstrated download, dependent
 Claude will be used as an engineering assistant for the project’s open-source development, with changes reviewed and tested by the maintainer before acceptance. The intended work is:
 
 1. Review coordinator, worker-agent, and task-store changes for correctness, race conditions, failure handling, and security weaknesses.
-2. Help design per-device worker enrollment, scoped credentials, token rotation/revocation, and signed task manifests.
-3. Extend the initial cross-worker reproducibility quorum with signed task manifests, reproducible execution checks, and Sybil/abuse resistance.
+2. Extend the current static per-worker credentials into hardware-backed enrollment, scoped credentials, key rotation/revocation, and Sybil-resistant device identity.
+3. Strengthen cross-worker reproducibility with deterministic workload policies, reproducible execution checks, independent audits, and Sybil/abuse resistance.
 4. Explore a staged transition from the current centralized coordinator to resilient peer-to-peer discovery and transport without overstating decentralization.
 5. Improve automated tests, fuzz/property-based tests, threat models, contributor documentation, and issue/PR review.
 6. Make the project easier for external contributors to understand and run through clearer architecture notes and reproducible examples.
@@ -91,7 +91,7 @@ The combined cross-worker verification and Ed25519 task-manifest implementation 
 - Cross-worker verification requires two distinct worker IDs to agree, with a third vote available for a 2-of-3 majority. This reduces reliance on a single worker but is not proof of correctness: one operator can control multiple IDs, and two colluding workers can agree on a false result. The SHA-256 digest is a comparison fingerprint, not proof of execution.
 - The JSON persistence layer is single-coordinator only; it is not suitable for horizontal multi-coordinator operation.
 - Docker socket access is effectively host-root access. Workers must run on dedicated disposable VMs; containers share the host kernel. Hostile public workloads need a stronger isolation boundary such as microVMs.
-- No production billing/reward ledger, tenant isolation, signed workload manifests, or independent penetration test is included.
+- No production billing/reward ledger, tenant isolation, hardware-backed worker identity, signed runtime-image attestations, or independent penetration test is included.
 - No production deployment or independently verified adoption metrics are claimed.
 
 ## 8. Submission readiness checklist
