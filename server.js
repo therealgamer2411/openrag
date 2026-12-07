@@ -28,6 +28,14 @@ function validateConfiguration() {
     throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', ') +
       '. Configure OPENRAG_GUEST_TOKEN, OPENRAG_WORKER_TOKEN and OPENRAG_DEVELOPER_TOKEN.');
   }
+  if (!ALLOWED_ORIGINS.length || ALLOWED_ORIGINS.includes('*')) throw new Error('ALLOWED_ORIGINS must contain exact HTTP(S) origins; wildcard and empty values are not allowed');
+  for (const origin of ALLOWED_ORIGINS) {
+    let parsed;
+    try { parsed = new URL(origin); } catch { throw new Error('Invalid ALLOWED_ORIGINS entry: ' + origin); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== origin || parsed.username || parsed.password) {
+      throw new Error('ALLOWED_ORIGINS entries must be exact HTTP(S) origins without paths or credentials');
+    }
+  }
   if (!Number.isInteger(MAX_NODES) || MAX_NODES < 1 || MAX_NODES > 10000) throw new Error('MAX_NODES must be 1..10000');
   if (!Number.isInteger(MAX_JOBS_PER_MINUTE) || MAX_JOBS_PER_MINUTE < 1 || MAX_JOBS_PER_MINUTE > 600) throw new Error('MAX_JOBS_PER_MINUTE must be 1..600');
   if (!Number.isInteger(MAX_CONNECTIONS_PER_IP) || MAX_CONNECTIONS_PER_IP < 1 || MAX_CONNECTIONS_PER_IP > 100) throw new Error('MAX_CONNECTIONS_PER_IP must be 1..100');
