@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenRAG Enterprise Federation</title>
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://cdn.socket.io/4.8.4/socket.io.min.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
@@ -594,13 +594,13 @@
             if (role === 'developer') {
                 socket.on('JOB_REJECTED', (data) => {
                     document.getElementById('dev-btn').disabled = false;
-                    document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Dispatch to Federation (disabled)';
+                    document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Submit Isolated Job';
                     document.getElementById('pipeline').style.display = 'none';
                     alert(data.reason || 'Job rejected by coordinator.');
                 });
                 socket.on('ACTION_REJECTED', (data) => alert(data.reason || 'Action rejected.'));
 
-                // No JOB_RESULT handler: workload execution is disabled in safe mode.
+                // Results are read from the authenticated task API; clients cannot submit their own results.
 
             }
         }
