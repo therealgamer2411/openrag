@@ -93,3 +93,30 @@ test('manifest from a different coordinator key cannot be wrapped', () => {
     privateKey: other.privateKey, now: f.now
   }), /validly signed/);
 });
+
+test('relay ticket cannot outlive the active coordinator lease', () => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const now = Date.now();
+  const task = {
+    id: 'task-lease', workerId: 'worker-z', runtime: 'javascript',
+    code: '1 + 1', timeoutMs: 1000, phase: 'execute',
+    createdAt: new Date(now).toISOString(), leaseUntil: now + 5000
+  };
+  const manifest = signTaskManifest(task, privateKey);
+  assert.throws(() => createTaskRelayEnvelope({
+    task, manifest, coordinatorId: 'coordinator-a', privateKey,
+    now, lifetimeMs: 6000
+  }), /active task lease/);
+  const envelope = createTaskRelayEnvelope({
+    task, manifest, coordinatorId: 'coordinator-a', privateKey,
+    now, lifetimeMs: 4000
+  });
+  assert.equal(verifyTaskRelayEnvelope(envelope, publicKey, { now: now + 100 }).ok, true);
+});
+
+test('relay helper requires an authenticated direct previous-hop identifier', () => {
+  const f = fixture();
+  assert.equal(forwardTaskRelayEnvelope(f.envelope, {
+    publicKey: f.publicKey, relayNodeId: 'relay-b', now: f.now
+  }), null);
+});
