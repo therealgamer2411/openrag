@@ -19,6 +19,10 @@ PageLifecycle.js from GoogleChromeLabs was evaluated as a useful cross-browser l
 - The Vercel witness endpoint emits bounded events to runtime logs only. It does not store a durable event database.
 - The WebRTC peer witness is useful while at least one side can execute JS and keep its session alive; it cannot keep a closed browser process alive.
 
+## Automated browser validation
+
+The Playwright workflow runs on pull requests and pushes that change this lab. It serves the checked-out branch locally and tests Chromium, Firefox, and WebKit rather than relying on a separately deployed website. The browser suite checks lifecycle capabilities, Dedicated Worker messaging, mobile viewport rendering, and that an offline mesh message is retained in IndexedDB across a page reload. The PeerJS signaling script is stubbed only for the offline persistence test; this does not validate live WebRTC connections or multi-device routing.
+
 ## Test sequence
 A: foreground baseline -> B: hidden tab -> C: lock mobile screen -> D: close tab -> E: close browser process -> F: reopen and export IndexedDB records.
 Repeat on desktop and mobile separately, recording browser/OS versions and power state.

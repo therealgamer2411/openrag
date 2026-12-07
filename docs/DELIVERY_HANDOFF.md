@@ -89,7 +89,7 @@ The corresponding pull-request CI runs are linked from PRs #3, #4, and #5. CI co
 - [ ] Perform a three-physical-device mesh test: A↔B and B↔C, no A↔C; verify A→B→C delivery and reconnect/outbox behavior.
 - [ ] Record OS, browser, Docker, and Node versions with the test evidence.
 
-The three-device WebRTC test has not been performed by CI. Browser automation cannot prove real-world NAT traversal, radio/network behavior, or background survival on physical mobile devices.
+The browser CI matrix now tests the checked-out persistence lab locally in Chromium, Firefox, and WebKit, including offline outbox persistence across a page reload. Verified matrix run: [47834542765](https://github.com/therealgamer2411/openrag/actions/runs/47834542765) — all three browser jobs passed, with six Playwright tests passing in each browser (18 successful browser test executions). The three-physical-device WebRTC test has not been performed by CI. Browser automation cannot prove real-world NAT traversal, radio/network behavior, or background survival on physical mobile devices.
 
 ## 5. Handoff scope
 

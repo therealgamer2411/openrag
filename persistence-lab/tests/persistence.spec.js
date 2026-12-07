@@ -81,3 +81,44 @@ test('mobile viewport can load the production lab', async ({ browser }) => {
   await expect(page.locator('body')).toContainText('OPENRAG');
   await context.close();
 });
+
+test('mesh relay page persists an offline outbox across reloads', async ({ page }) => {
+  await page.route('https://unpkg.com/**', route => route.abort());
+  await page.addInitScript(() => {
+    class TestPeer {
+      constructor(id) {
+        this.id = id;
+        this.listeners = new Map();
+        queueMicrotask(() => this.emit('open', id));
+      }
+      on(name, callback) {
+        const listeners = this.listeners.get(name) || [];
+        listeners.push(callback);
+        this.listeners.set(name, listeners);
+        return this;
+      }
+      emit(name, value) {
+        for (const callback of this.listeners.get(name) || []) callback(value);
+      }
+      connect(remoteId) {
+        return { peer: remoteId, open: false, on() {}, send() {}, close() {} };
+      }
+      destroy() {}
+    }
+    window.Peer = TestPeer;
+  });
+
+  const meshURL = new URL('/mesh.html', baseURL).toString();
+  await page.goto(meshURL, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('h1')).toContainText('مختبر ترحيل الرسائل');
+  await expect(page.locator('#meshStatus')).toContainText('متصل بخادم الإشارة');
+
+  await page.locator('#message').fill('offline-persistence-check');
+  await page.locator('#sendBtn').click();
+  await expect(page.locator('#queueCount')).toHaveText('1');
+  await expect(page.locator('#meshLog')).toContainText('QUEUED_OFFLINE');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#queueCount')).toHaveText('1');
+  await expect(page.locator('#meshLog')).toContainText('LOCAL_HISTORY');
+});
