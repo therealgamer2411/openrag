@@ -85,7 +85,7 @@ Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests pass
 - [ ] Confirm the applicant is applying as an individual maintainer/contributor and meets the program's current age, country, GitHub-account-age, recent-activity, and license requirements.
 - [ ] Confirm the exact current eligibility routes and thresholds on Anthropic's official application page.
 - [ ] Confirm that all code and documentation being licensed can legally be released under MIT, including any employer/client or third-party contributions.
-- [ ] Complete the remaining third-party provenance check for `xmlhttprequest-ssl@2.1.2` and review [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); its missing SPDX field is not yet resolved.
+- [ ] Review [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md); upstream MIT evidence for `xmlhttprequest-ssl@2.1.2` was found, but the lockfile still lacks its SPDX metadata.
 - [ ] Ensure the MIT LICENSE and reviewed project state are visible on the repository's default branch, not only on a feature branch.
 - [ ] Merge or otherwise publish the reviewed changes to the default branch only after final human review and CI success.
 - [ ] Re-run CI on the final default-branch commit and preserve the run URL.
@@ -95,7 +95,7 @@ Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests pass
 
 ## 8. License and provenance review
 
-A first-pass lockfile/CDN audit is recorded in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). One transitive package, `xmlhttprequest-ssl@2.1.2`, has no SPDX license field in the lockfile and still needs upstream license verification. The Lucide CDN URL has been pinned to version 1.88.0; the dashboard still loads third-party assets from CDNs at runtime.
+A first-pass lockfile/CDN audit is recorded in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). One transitive package, `xmlhttprequest-ssl@2.1.2`, has no SPDX license field in the lockfile; its upstream repository license and package README indicate MIT, as recorded in the notices file. The Lucide CDN URL has been pinned to version 1.88.0; the dashboard still loads third-party assets from CDNs at runtime.
 
 ## 9. Official application
 
