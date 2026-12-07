@@ -106,7 +106,7 @@ function createApplication(options = {}) {
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     next();
   });
-  app.get('/health', (_req, res) => res.status(200).json({ status: 'ok', execution: 'docker-worker', queue: store.list(5000).filter(t => t.status === 'queued').length }));
+  app.get('/health', (_req, res) => res.status(200).json({ status: 'ok', execution: 'docker-worker', queue: store.count('queued') }));
   app.get('/api/jobs', requireRole('developer'), (_req, res) => res.json({ jobs: store.list(100) }));
   app.post('/api/jobs', requireRole('developer'), apiJobRateLimit, async (req, res, next) => {
     try {
@@ -192,7 +192,7 @@ function createApplication(options = {}) {
     fresh.push(now); rateWindows.set(socketId, fresh); return true;
   }
   function sendMetrics(target) {
-    const queued = store.list(MAX_TASKS).filter(t => t.status === 'queued').length;
+    const queued = store.count('queued');
     const allNodes = new Map([...nodes, ...[...workerAgents].map(([key, value]) => [key, value])]);
     target.emit('DASHBOARD_METRICS', makePublicMetrics(allNodes, queued, assignedJobs));
   }
