@@ -93,6 +93,18 @@ test('HTTP API authenticates developers and leases work only to workers', async 
   assert.equal(finalTask.code, undefined);
 });
 
+test('expired worker leases are recovered and can be claimed by another worker', async t => {
+  const store = new TaskStore(tempState(t), { leaseMs: 20 });
+  const task = await store.create({ runtime: 'javascript', code: 'console.log("lease")' });
+  const first = await store.claim('worker-expired');
+  assert.equal(first.id, task.id);
+  await new Promise(resolve => setTimeout(resolve, 35));
+  const recovered = await store.claim('worker-replacement');
+  assert.equal(recovered.id, task.id);
+  assert.equal(recovered.workerId, 'worker-replacement');
+  assert.equal(recovered.attempts, 2);
+});
+
 test('task retry budget terminates after three failed worker attempts', async t => {
   const store = new TaskStore(tempState(t), { leaseMs: 5000 });
   const task = await store.create({ runtime: 'python', code: 'print(1)' });
