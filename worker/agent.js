@@ -51,8 +51,12 @@ async function main() {
         continue;
       }
       if (result.ok) {
-        await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
-        console.log('[OpenRAG worker] completed ' + task.id);
+        const completion = await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
+        if (completion.task.status === 'completed') {
+          console.log('[OpenRAG worker] result independently verified for ' + task.id);
+        } else {
+          console.log('[OpenRAG worker] result submitted; awaiting an independent worker for ' + task.id);
+        }
       } else {
         await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: result.stderr || 'Execution failed', retryable: result.exitCode !== null });
         console.warn('[OpenRAG worker] failed ' + task.id);
