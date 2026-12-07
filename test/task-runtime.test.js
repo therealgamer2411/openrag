@@ -117,3 +117,26 @@ test('task retry budget terminates after three failed worker attempts', async t 
   }
   assert.equal(await store.claim('worker-final'), null);
 });
+
+test('a failed disk write does not poison later persistence attempts', async t => {
+  const file = tempState(t);
+  fs.mkdirSync(file);
+  const store = new TaskStore(file);
+  await assert.rejects(store.create({ runtime: 'javascript', code: 'console.log("first")' }));
+  fs.rmSync(file, { recursive: true, force: true });
+  const second = await store.create({ runtime: 'javascript', code: 'console.log("second")' });
+  const persisted = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(persisted.tasks.length, 2);
+  assert.ok(persisted.tasks.some(task => task.id === second.id));
+});
+
+test('parallel claims assign each queued task to only one worker', async t => {
+  const store = new TaskStore(tempState(t));
+  for (let index = 0; index < 5; index++) {
+    await store.create({ runtime: 'javascript', code: 'console.log(' + index + ')' });
+  }
+  const claims = await Promise.all(Array.from({ length: 12 }, (_, index) => store.claim('worker-' + index)));
+  const assigned = claims.filter(Boolean);
+  assert.equal(assigned.length, 5);
+  assert.equal(new Set(assigned.map(task => task.id)).size, 5);
+});
