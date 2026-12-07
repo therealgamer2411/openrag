@@ -24,7 +24,7 @@ These controls improve integrity and operational safety, but **they do not make 
 - JSON persistence supports a single coordinator process only; there is no transactional multi-coordinator database or distributed lease locking.
 - No production P2P task transport, automatic peer discovery, guaranteed NAT traversal, or production mesh routing is implemented. The browser mesh is a separate research lab.
 - No independent penetration test, production SLA, tenant isolation, cryptographic execution attestation, or safety certification has been completed.
-- No rewards, stars, wallet, billing, or settlement ledger is part of the current delivery scope.
+- The current code does not provide a production billing or settlement ledger.
 
 Do not use this prototype for confidential, regulated, safety-critical, emergency, or high-value workloads. Run worker agents only on dedicated disposable VMs with no personal files, credentials, or production data. For hostile workloads, use a hardened microVM execution boundary rather than ordinary containers alone.
 
