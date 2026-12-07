@@ -61,7 +61,7 @@ Claude will be used as an engineering assistant for the project’s open-source 
 
 1. Review coordinator, worker-agent, and task-store changes for correctness, race conditions, failure handling, and security weaknesses.
 2. Help design per-device worker enrollment, scoped credentials, token rotation/revocation, and signed task manifests.
-3. Develop independent result-verification approaches, reproducible execution checks, and abuse-resistance tests.
+3. Extend the initial cross-worker reproducibility quorum with signed task manifests, reproducible execution checks, and Sybil/abuse resistance.
 4. Explore a staged transition from the current centralized coordinator to resilient peer-to-peer discovery and transport without overstating decentralization.
 5. Improve automated tests, fuzz/property-based tests, threat models, contributor documentation, and issue/PR review.
 6. Make the project easier for external contributors to understand and run through clearer architecture notes and reproducible examples.
@@ -75,18 +75,19 @@ Implemented on the `security/hardening-v1` branch:
 - Exact-origin allowlisting, bounded payloads, connection caps, and job-submission rate limits.
 - Atomic JSON-backed task persistence with serialized writes, recovery after failed persistence attempts, task leases, retry limits, and recovery after coordinator restart or expired leases.
 - Authenticated task submission, per-worker credential checks, worker heartbeat/claim/completion/failure, and task-status API; overlapping claims from one worker are rejected.
+- Cross-worker reproducibility quorum: two distinct worker IDs must match on stdout and exit status before a task is marked completed; a third distinct worker can resolve disagreement with a 2-of-3 majority.
 - Opt-in Node.js worker agent with basic host telemetry.
 - JavaScript and Python execution in disposable Docker containers with no network, read-only root filesystem, non-root UID, dropped capabilities, no-new-privileges, resource limits, bounded output, and hard timeouts.
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-Latest CI validation for commit 127e36a7e4e7570cd11eb203d51f385751256843 succeeded on both push run 47776367438 and pull-request run 47776373086. The workflow passed JavaScript syntax checks, Docker Compose validation, both Docker image builds, all 15 tests (15 passed, 0 failed), and `npm audit` (0 vulnerabilities). Re-run CI on the final submission commit because dependency and CI results can change.
+CI validation for the prior hardening branch passed 15 tests, built both Docker images, validated Compose and JavaScript syntax, and reported 0 npm audit vulnerabilities. The cross-worker verification implementation is on the follow-up branch `security/verified-execution-v1`; its CI must pass before the changes are merged.
 
 ## 7. Known limitations — disclose clearly
 
 - The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
 - Optional per-worker static bearer credentials can be configured by worker ID, with individual revocation by removing an entry and restarting the coordinator. The shared worker-role token remains available for browser-only telemetry and is accepted by worker HTTP endpoints only when the per-worker map is unset. Automated enrollment, hardware-backed identity, and self-service rotation are not implemented.
-- Workers can submit fabricated results. A SHA-256 digest is an output fingerprint, not proof of correct computation.
+- Cross-worker verification requires two distinct worker IDs to agree, with a third vote available for a 2-of-3 majority. This reduces reliance on a single worker but is not proof of correctness: one operator can control multiple IDs, and two colluding workers can agree on a false result. The SHA-256 digest is a comparison fingerprint, not proof of execution.
 - The JSON persistence layer is single-coordinator only; it is not suitable for horizontal multi-coordinator operation.
 - Docker socket access is effectively host-root access. Workers must run on dedicated disposable VMs; containers share the host kernel. Hostile public workloads need a stronger isolation boundary such as microVMs.
 - No production billing/reward ledger, tenant isolation, signed workload manifests, or independent penetration test is included.
@@ -101,6 +102,7 @@ Latest CI validation for commit 127e36a7e4e7570cd11eb203d51f385751256843 succeed
 - [ ] Ensure the MIT LICENSE and reviewed project state are visible on the repository's default branch, not only on a feature branch.
 - [ ] Merge or otherwise publish the reviewed changes to the default branch only after final human review and CI success.
 - [ ] Re-run CI on the final default-branch commit and preserve the run URL.
+- [ ] Review the cross-worker verification protocol and its Sybil limitations in [RESULT_VERIFICATION.md](RESULT_VERIFICATION.md).
 - [ ] Gather genuine public evidence for reach and impact; do not substitute personal commits in an owned repository for external merged contributions.
 - [ ] Refresh the public reach snapshot immediately before submission.
 - [ ] Review the final application text for accuracy and submit it personally.
