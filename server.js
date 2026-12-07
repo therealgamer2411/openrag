@@ -25,14 +25,31 @@ function getRoleTokens() {
     developer: process.env.OPENRAG_DEVELOPER_TOKEN
   };
 }
+function getWorkerTokenMap() {
+  const raw = process.env.OPENRAG_WORKER_TOKENS;
+  if (!raw) return null;
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { throw new Error('OPENRAG_WORKER_TOKENS must be a valid JSON object'); }
+  if (!validObject(parsed) || !Object.keys(parsed).length) throw new Error('OPENRAG_WORKER_TOKENS must be a non-empty JSON object');
+  for (const [workerId, token] of Object.entries(parsed)) {
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(workerId) || typeof token !== 'string' || token.length < 32 || token === 'SET_ME') {
+      throw new Error('Each OPENRAG_WORKER_TOKENS entry needs a safe worker ID and a unique 32+ character token');
+    }
+  }
+  return parsed;
+}
 const RUNTIMES = new Set(['javascript', 'python']);
 
 function validateConfiguration() {
   const ROLE_TOKENS = getRoleTokens();
+  const workerTokenMap = getWorkerTokenMap();
   const ALLOWED_ORIGINS = getAllowedOrigins();
-  const missing = Object.entries(ROLE_TOKENS).filter(([, value]) => !value || value.length < 32 || value === 'SET_ME').map(([key]) => key);
+  const requiredTokens = { guest: ROLE_TOKENS.guest, developer: ROLE_TOKENS.developer };
+  if (!workerTokenMap) requiredTokens.worker = ROLE_TOKENS.worker;
+  const missing = Object.entries(requiredTokens).filter(([, value]) => !value || value.length < 32 || value === 'SET_ME').map(([key]) => key);
   if (missing.length) throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', '));
-  if (new Set(Object.values(ROLE_TOKENS)).size !== Object.keys(ROLE_TOKENS).length) throw new Error('Each role must use a different token.');
+  const credentialValues = [...Object.values(requiredTokens), ...(workerTokenMap ? Object.values(workerTokenMap) : [])];
+  if (new Set(credentialValues).size !== credentialValues.length) throw new Error('Each role and worker must use a different token.');
   if (!ALLOWED_ORIGINS.length || ALLOWED_ORIGINS.includes('*')) throw new Error('ALLOWED_ORIGINS must contain exact HTTP(S) origins; wildcard and empty values are not allowed');
   for (const origin of ALLOWED_ORIGINS) {
     let parsed;
@@ -129,7 +146,7 @@ function createApplication(options = {}) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     res.json({ task });
   });
-  app.post('/api/worker/heartbeat', requireRole('worker'), (req, res) => {
+  app.post('/api/worker/heartbeat', requireWorker, (req, res) => {
     const workerId = cleanText(req.body && req.body.workerId, 80);
     if (!workerId) return res.status(400).json({ error: 'workerId is required' });
     if (!workerAgents.has(workerId) && workerAgents.size >= MAX_NODES) return res.status(429).json({ error: 'Worker capacity reached' });
@@ -142,7 +159,7 @@ function createApplication(options = {}) {
     workerAgents.set(workerId, prior);
     res.json({ ok: true, nodeId: id });
   });
-  app.post('/api/worker/claim', requireRole('worker'), async (req, res, next) => {
+  app.post('/api/worker/claim', requireWorker, async (req, res, next) => {
     try {
       const workerId = cleanText(req.body && req.body.workerId, 80);
       if (!workerId) return res.status(400).json({ error: 'workerId is required' });
@@ -165,7 +182,7 @@ function createApplication(options = {}) {
       }
     } catch (error) { next(error); }
   });
-  app.post('/api/worker/complete', requireRole('worker'), async (req, res, next) => {
+  app.post('/api/worker/complete', requireWorker, async (req, res, next) => {
     try {
       const body = req.body || {};
       const workerId = cleanText(body.workerId, 80), taskId = cleanText(body.taskId, 80);
@@ -182,7 +199,7 @@ function createApplication(options = {}) {
       res.json({ task });
     } catch (error) { next(error); }
   });
-  app.post('/api/worker/fail', requireRole('worker'), async (req, res, next) => {
+  app.post('/api/worker/fail', requireWorker, async (req, res, next) => {
     try {
       const body = req.body || {};
       const workerId = cleanText(body.workerId, 80);
@@ -204,6 +221,13 @@ function createApplication(options = {}) {
       next();
     };
   }
+  function requireWorker(req, res, next) {
+    const workerId = cleanText(req.body && req.body.workerId, 80);
+    const workerTokenMap = getWorkerTokenMap();
+    const expectedToken = workerTokenMap ? workerTokenMap[workerId] : getRoleTokens().worker;
+    if (!safeEqual(bearer(req), expectedToken)) return res.status(401).json({ error: 'Unauthorized' });
+    next();
+  }
 
   function emitEvent(type, severity, payload = {}) {
     const event = { id: crypto.randomBytes(6).toString('hex'), type, severity, timestamp: new Date().toISOString(), ...payload };
@@ -223,6 +247,7 @@ function createApplication(options = {}) {
   io.use((socket, next) => {
     const auth = socket.handshake.auth || {}, role = auth.role;
     const tokens = getRoleTokens();
+    if (role === 'worker' && getWorkerTokenMap()) return next(new Error('Worker agents must use their per-device HTTP credential'));
     if (!Object.hasOwn(tokens, role) || !safeEqual(auth.token, tokens[role])) return next(new Error('Unauthorized: valid role token required'));
     const remoteAddress = socket.handshake.address || 'unknown', count = connectionCounts.get(remoteAddress) || 0;
     if (count >= MAX_CONNECTIONS_PER_IP) return next(new Error('Connection limit reached'));
