@@ -1,0 +1,68 @@
+'use strict';
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { executeInDocker } = require('../lib/docker-executor');
+
+const COORDINATOR_URL = process.env.OPENRAG_COORDINATOR_URL;
+const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
+const WORKER_ID = process.env.OPENRAG_WORKER_ID || os.hostname() + '-' + crypto.randomBytes(4).toString('hex');
+const POLL_MS = Math.max(500, Math.min(Number(process.env.OPENRAG_POLL_MS || 1500), 15000));
+if (!COORDINATOR_URL || !WORKER_TOKEN || WORKER_TOKEN.length < 32) {
+  throw new Error("Set OPENRAG_COORDINATOR_URL and the coordinator OPENRAG_WORKER_TOKEN (32+ characters).");
+}
+const base = new URL(COORDINATOR_URL);
+if (base.protocol !== 'https:' && base.hostname !== 'localhost' && base.hostname !== '127.0.0.1') {
+  throw new Error('Worker coordinator URL must use HTTPS except for localhost testing.');
+}
+let stopping = false;
+let heartbeatTimer = null;
+async function api(path, body) {
+  const response = await fetch(new URL(path, base), {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + WORKER_TOKEN, 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+    signal: AbortSignal.timeout(20_000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Coordinator request failed: ' + response.status);
+  return data;
+}
+async function main() {
+  console.log('[OpenRAG worker] id=' + WORKER_ID + ' coordinator=' + base.origin);
+  const sendHeartbeat = () => api('/api/worker/heartbeat', {
+    workerId: WORKER_ID,
+    cpuUsage: Math.min(100, Math.round((os.loadavg()[0] / Math.max(os.cpus().length, 1)) * 100)),
+    memoryUsage: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 100)
+  }).catch(error => console.warn('[OpenRAG worker] heartbeat: ' + error.message));
+  await sendHeartbeat();
+  heartbeatTimer = setInterval(sendHeartbeat, 10000);
+  while (!stopping) {
+    try {
+      const claim = await api('/api/worker/claim', { workerId: WORKER_ID });
+      if (!claim.task) { await new Promise(r => setTimeout(r, POLL_MS)); continue; }
+      const task = claim.task;
+      console.log('[OpenRAG worker] claimed ' + task.id + ' (' + task.runtime + ')');
+      let result;
+      try {
+        result = await executeInDocker({ runtime: task.runtime, code: task.code, timeoutMs: task.timeoutMs });
+      } catch (error) {
+        await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: error.message });
+        console.warn('[OpenRAG worker] sandbox launch failed for ' + task.id + ': ' + error.message);
+        continue;
+      }
+      if (result.ok) {
+        await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
+        console.log('[OpenRAG worker] completed ' + task.id);
+      } else {
+        await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: result.stderr || 'Execution failed', retryable: result.exitCode !== null });
+        console.warn('[OpenRAG worker] failed ' + task.id);
+      }
+    } catch (error) {
+      console.error('[OpenRAG worker] ' + error.message);
+      await new Promise(r => setTimeout(r, Math.min(POLL_MS * 3, 10000)));
+    }
+  }
+}
+process.on('SIGINT', () => { stopping = true; clearInterval(heartbeatTimer); });
+process.on('SIGTERM', () => { stopping = true; clearInterval(heartbeatTimer); });
+main().catch(error => { clearInterval(heartbeatTimer); console.error(error); process.exitCode = 1; });

@@ -1,0 +1,6 @@
+FROM node:22-alpine
+RUN apk add --no-cache docker-cli
+WORKDIR /opt/openrag
+COPY lib ./lib
+COPY worker ./worker
+CMD ["node", "worker/agent.js"]

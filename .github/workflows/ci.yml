@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Verify Docker integration environment
+        run: docker info
+      - name: Validate deployment manifests
+        run: |
+          cp .env.example .env
+          cp .env.worker.example .env.worker
+          docker compose config > /dev/null
+          docker compose -f docker-compose.worker.yml config > /dev/null
+      - name: Build coordinator and worker images
+        run: |
+          docker build -f Dockerfile -t openrag-coordinator:ci .
+          docker build -f Dockerfile.worker -t openrag-worker:ci .
+      - name: Check JavaScript syntax
+        run: |
+          node --check server.js
+          node --check worker/agent.js
+          node --check lib/task-store.js
+          node --check lib/docker-executor.js
+      - run: npm test
+      - name: Fail on high or critical dependency advisories
+        run: npm audit --audit-level=high

@@ -1,0 +1,143 @@
+# OpenRAG Grid
+
+**OpenRAG Grid** is an experimental open-source distributed-compute prototype maintained by **Mohamed Abdallah and Stack Core Systems / Media First**.
+
+> **Status: runnable research prototype, not production infrastructure.** It now has a durable coordinator queue and an opt-in worker agent that executes jobs in disposable Docker containers. It is not yet a trustless P2P network, a multi-tenant cloud, or a production-grade compute marketplace.
+
+## What works in this branch
+
+- Express + Socket.IO coordinator with guest, browser-telemetry worker, and developer role tokens, plus optional per-worker HTTP bearer credentials for standalone compute agents.
+- Exact-origin allowlisting, payload bounds, connection caps, and developer job-submission rate limits.
+- Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, and recovery of interrupted tasks after coordinator restart.
+- Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
+- Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
+- JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
+- Developer dashboard submits tasks through the authenticated API and displays returned output.
+- Baseline unit and HTTP integration tests plus GitHub Actions CI.
+
+## Important security boundaries and limitations
+
+The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
+
+Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. A worker can still report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
+
+The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
+
+## Architecture
+
+```text
+Developer dashboard
+  | HTTPS + developer bearer token
+  v
+Coordinator API + Socket.IO
+  |-- role authentication / origin allowlist / rate limits
+  |-- durable JSON task store / leases / retry policy
+  |-- worker heartbeat and dashboard metrics
+  |
+  | HTTPS + worker bearer token
+  v
+Opt-in worker agent on dedicated VM
+  |-- claim task / report heartbeat
+  |-- Docker CLI
+  v
+Disposable execution container
+  |-- Node.js 22 or Python 3.12
+  |-- no network / read-only root / non-root / resource caps
+  v
+stdout + stderr + exit status -> coordinator
+```
+
+## Coordinator setup
+
+Requirements: Node.js 20.18.1+ and npm.
+
+```bash
+git clone https://github.com/therealgamer2411/openrag.git
+cd openrag
+npm ci
+cp .env.example .env
+```
+
+Generate independent random secrets for the guest and developer roles, plus one unique secret for every worker (run the command separately for each):
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Set the guest and developer secrets as `OPENRAG_GUEST_TOKEN` and `OPENRAG_DEVELOPER_TOKEN`. For workers, prefer `OPENRAG_WORKER_TOKENS` with a JSON object mapping each stable worker ID to its unique token, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Never use a wildcard. Keep the `.env` file private.
+
+Start the coordinator:
+
+```bash
+npm test
+npm start
+```
+
+Open `http://localhost:3000`. The UI prompts for the token corresponding to the selected role. In production, terminate TLS at a trusted reverse proxy and set the exact HTTPS dashboard origin.
+
+Coordinator state is stored at `./data/openrag-state.json` by default. Back up this file securely. Do not commit it.
+
+## Worker setup
+
+Use a dedicated VM or machine with Docker Engine installed. Pre-pull the supported runtime images:
+
+```bash
+docker pull node:22-alpine
+docker pull python:3.12-alpine
+```
+
+Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the exact worker ID registered in `OPENRAG_WORKER_TOKENS`, and that worker's unique token, then start:
+
+```bash
+docker compose -f docker-compose.worker.yml up --build -d
+```
+
+The compose service mounts the host Docker socket so the agent can launch isolated sibling containers. This grants the agent powerful host control. Never run it on a personal workstation or a server containing valuable secrets. Read [docs/WORKER_SECURITY.md](docs/WORKER_SECURITY.md) before enabling workers.
+
+To inspect logs:
+
+```bash
+docker compose -f docker-compose.worker.yml logs -f
+```
+
+## API overview
+
+All API calls use HTTPS in deployment and a bearer token.
+
+| Endpoint | Role | Purpose |
+|---|---|---|
+| `POST /api/jobs` | developer | Submit `{runtime, code, timeoutMs}` |
+| `GET /api/jobs` | developer | List recent jobs |
+| `GET /api/jobs/:id` | developer | Read status and result |
+| `POST /api/worker/heartbeat` | worker | Publish worker health |
+| `POST /api/worker/claim` | worker | Claim one queued task lease |
+| `POST /api/worker/complete` | worker | Submit output for current lease |
+| `POST /api/worker/fail` | worker | Report failed execution |
+
+Supported runtimes are `javascript` and `python`. Source is limited to 64 KiB and execution timeout to 15 seconds. Output is truncated to 32 KiB per stream. Jobs are retried up to three attempts.
+
+## Persistence Lab
+
+[`persistence-lab/`](persistence-lab/README.md) remains a separate research area exploring browser lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. It does not currently provide production P2P transport or background compute.
+
+## Tests and validation
+
+Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull requests; maintainers can also trigger the workflow manually from the Actions tab. Tests cover token authentication (including per-worker credentials), task lifecycle and recovery, concurrent worker claims, API role checks, worker leasing, and Docker isolation flags. They do not replace running a real Docker worker, penetration testing, fuzzing, or reviewing the host threat model.
+
+## Roadmap
+
+- Automated device enrollment, hardware-backed identity, and signed job manifests.
+- PostgreSQL/transactional storage and a distributed queue for multi-coordinator deployments.
+- MicroVM execution backend and signed workload manifests.
+- Independent result verification, reproducible execution, and abuse detection.
+- Tenant isolation, quotas, auditable accounting, and operational monitoring.
+- P2P transport and resilient decentralized coordination.
+- Desktop and mobile agents with explicit consent and safe resource limits.
+
+## Contributing and license
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the current audit record.
+
+## Open-source program preparation
+
+Maintainers considering the Claude for Open Source program can review [the application preparation brief](docs/CLAUDE_FOR_OSS_APPLICATION.md). It records the current project scope, verified reach snapshot, draft answers, and remaining submission checks. It does not imply program eligibility or endorsement.

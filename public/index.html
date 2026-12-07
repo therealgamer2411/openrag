@@ -4,9 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenRAG Enterprise Federation</title>
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.socket.io/4.8.4/socket.io.min.js"></script>
+    <script src="https://unpkg.com/lucide@1.88.0"></script>
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/darcula.min.css">
@@ -123,6 +122,9 @@
         .africa-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -45%); height: 90%; width: auto; fill: var(--primary); opacity: 0.08; pointer-events: none; z-index: 1; filter: drop-shadow(0 0 10px var(--primary)); }
         .radar-ring { position: absolute; border-radius: 50%; border: 1px solid rgba(0,208,132,0.15); pointer-events: none; z-index: 2; }
         .svg-connections { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+        .live-node-list { position: absolute; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-height: 65%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .live-node-row { background: rgba(5,8,15,0.92); border: 1px solid rgba(0,208,132,0.35); border-radius: 8px; padding: 10px 14px; color: #e6edf3; font: 600 0.8rem monospace; }
+        .live-node-empty { position: absolute; z-index: 10; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); text-align: center; color: var(--muted); background: rgba(5,8,15,0.86); border: 1px solid var(--border); border-radius: 10px; padding: 18px; line-height: 1.5; }
         .map-node { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 10; transition: all 0.3s ease; }
         .map-dot { width: 14px; height: 14px; background: #fff; border-radius: 50%; box-shadow: 0 0 15px var(--primary); border: 3px solid var(--primary); z-index: 2; position: relative; transition: all 0.3s; }
         .map-pulse { position: absolute; width: 44px; height: 44px; border-radius: 50%; top: -15px; left: -15px; z-index: 1; opacity: 0; pointer-events: none; }
@@ -176,7 +178,7 @@
         <div id="welcome-hero" class="hero-section slide-up">
             <h1 class="hero-title">OpenRAG Federation</h1>
             <h2 class="hero-subtitle">Africa's Distributed Edge AI Infrastructure</h2>
-            <p class="hero-desc">Empowering the continent by transforming everyday edge devices into a unified, secure, and high-performance computing grid.</p>
+            <p class="hero-desc">An experimental distributed-compute network connecting opt-in worker agents through a secure coordinator.</p>
         </div>
 
         <div id="role-selector" class="slide-up">
@@ -184,22 +186,22 @@
                 <div class="role-card" onclick="initApp('developer')" style="border-top: 4px solid var(--dev);">
                     <div class="role-icon" style="color: var(--dev); background: rgba(77,163,255,0.1);"><i data-lucide="layout-dashboard"></i></div>
                     <h3>Institution (Dev)</h3>
-                    <p>Dispatch AI workloads, monitor execution pipelines, and manage your budget.</p>
+                    <p>Submit JavaScript or Python tasks to connected isolated Docker worker agents.</p>
                 </div>
                 <div class="role-card" onclick="initApp('desktop-worker')" style="border-top: 4px solid var(--warning);">
                     <div class="role-icon" style="color: var(--warning); background: rgba(255,181,71,0.1);"><i data-lucide="monitor"></i></div>
-                    <h3>Desktop Node (Hybrid)</h3>
-                    <p>Contribute compute power via Pyodide (Python) & Native V8 (JS) simultaneously.</p>
+                    <h3>Desktop Monitor</h3>
+                    <p>Register this browser for telemetry only. Install the separate Docker worker agent to execute jobs.</p>
                 </div>
                 <div class="role-card" onclick="initApp('mobile-worker')" style="border-top: 4px solid var(--primary);">
                     <div class="role-icon" style="color: var(--primary); background: rgba(0,208,132,0.1);"><i data-lucide="smartphone"></i></div>
-                    <h3>Mobile Node (Hybrid)</h3>
-                    <p>Lightweight execution utilizing available background device memory seamlessly.</p>
+                    <h3>Mobile Monitor</h3>
+                    <p>Monitor-only browser session. Install the Docker worker agent on a dedicated host to execute workloads.</p>
                 </div>
                 <div class="role-card" onclick="initApp('guest')" style="border-top: 4px solid var(--purple);">
                     <div class="role-icon" style="color: var(--purple); background: rgba(124,92,252,0.1);"><i data-lucide="globe-2"></i></div>
                     <h3>Global Monitor</h3>
-                    <p>View real-time telemetry and active African topology map.</p>
+                    <p>View real-time worker telemetry, queue depth, and connected agents.</p>
                 </div>
             </div>
         </div>
@@ -221,22 +223,18 @@
                     </div>
                     <div class="ide-toolbar">
                         <select id="job-runtime" onchange="switchIdeLanguage()">
-                            <option value="python">Language: Python 3.11 (Pyodide Node)</option>
-                            <option value="javascript">Language: JavaScript (V8 Node)</option>
-                        </select>
-                        <select id="job-priority">
-                            <option value="2">Priority: Normal Queue</option>
-                            <option value="4">Priority: Realtime (Bypass)</option>
+                            <option value="python">Language: Python 3.12 (Docker worker)</option>
+                            <option value="javascript">Language: JavaScript (Node.js 22 worker)</option>
                         </select>
                     </div>
                     <textarea id="job-payload"></textarea>
                 </div>
-                <button id="dev-btn" class="btn-dev" onclick="dispatchJob()"><i data-lucide="send"></i> Dispatch to Federation (Cost: 15 🐚)</button>
+                <button id="dev-btn" class="btn-dev" onclick="dispatchJob()"><i data-lucide="send"></i> Submit Isolated Job</button>
 
                 <div class="pipeline-container" id="pipeline" style="display:none;">
                     <div class="pipe-line"><div class="pipe-progress" id="pipe-prog"></div><div class="pipe-dot" id="pipe-dot"></div></div>
                     <div class="pipe-step" id="step-1"><div class="pipe-icon"><i data-lucide="file-code"></i></div><div class="pipe-label">Queued</div></div>
-                    <div class="pipe-step" id="step-2"><div class="pipe-icon"><i data-lucide="network"></i></div><div class="pipe-label">Matching</div></div>
+                    <div class="pipe-step" id="step-2"><div class="pipe-icon"><i data-lucide="network"></i></div><div class="pipe-label">Worker Search</div></div>
                     <div class="pipe-step" id="step-3"><div class="pipe-icon"><i data-lucide="lock"></i></div><div class="pipe-label">Leased</div></div>
                     <div class="pipe-step" id="step-4"><div class="pipe-icon"><i data-lucide="cpu"></i></div><div class="pipe-label">Executing</div></div>
                     <div class="pipe-step" id="step-5"><div class="pipe-icon"><i data-lucide="check"></i></div><div class="pipe-label">Done</div></div>
@@ -246,7 +244,7 @@
 
             <div id="result-box" class="card execution-card fade-in" style="display:none;">
                 <div style="grid-column: 1 / -1; font-size:1.3rem; color:var(--primary); font-weight:800; border-bottom:1px solid var(--border); padding-bottom:15px; margin-bottom:10px; display:flex; align-items:center; gap:10px;">
-                    <i data-lucide="check-circle" style="width:28px;height:28px;"></i> EXECUTION SUCCESSFUL
+                    <i data-lucide="check-circle" style="width:28px;height:28px;"></i> <span id="res-title">EXECUTION RESULT</span>
                 </div>
                 <div class="exec-item"><span class="exec-label">Assigned Node ID</span><span class="exec-val val-dev" id="res-node">---</span></div>
                 <div class="exec-item"><span class="exec-label">Compute Time</span><span class="exec-val" id="res-time">--- ms</span></div>
@@ -261,15 +259,15 @@
                     <div class="metric-val" id="w-status" style="font-size: 1.5rem; color: var(--primary);">BOOTING...</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--warning);">
-                    <div class="metric-title">Wallet Balance</div>
-                    <div class="metric-val val-warning" id="w-balance">0 🐚</div>
+                    <div class="metric-title">Active Worker Agents</div>
+                    <div class="metric-val val-warning" id="w-balance">0 nodes</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--dev);">
-                    <div class="metric-title">CPU Load</div>
+                    <div class="metric-title">Average CPU Load</div>
                     <div class="metric-val val-dev" id="w-cpu">--%</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--purple);">
-                    <div class="metric-title">RAM Usage</div>
+                    <div class="metric-title">Average RAM Usage</div>
                     <div class="metric-val" id="w-ram" style="color: var(--purple);">--%</div>
                 </div>
             </div>
@@ -301,8 +299,8 @@
 
             <div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--border);">
                 <div style="padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.4); z-index: 20; position: relative;">
-                    <h3 style="margin: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="radio"></i> Event-Driven Cyber Command Map</h3>
-                    <span class="badge badge-SUCCESS pulse" style="font-size:0.75rem; background:rgba(0,208,132,0.2);">EVENT SYNC</span>
+                    <h3 style="margin: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="radio"></i> Live Worker Agents</h3>
+                    <span class="badge badge-SUCCESS" style="font-size:0.75rem; background:rgba(0,208,132,0.2);">LIVE TELEMETRY</span>
                 </div>
                 
                 <div class="network-map" id="topology-map">
@@ -347,55 +345,36 @@
             }
         }, 600);
 
-        let socket, role = "", pyodide = null, currentLease = null, devBudget = 5000;
+        let socket, role = "";
         let codeEditor;
-        
-        // WORKER STATE
-        let workerSimulatedCpu = 15;
-        let workerSimulatedRam = 30;
-        let workerIsExecuting = false;
-        let telemetryInterval = null;
 
+        // Live worker telemetry only; no synthetic nodes are displayed.
         // MAP STATE
-        let mapNodes = [
-            { id: 'node-dev', name: 'Egypt (Institution)', type: 'dev', lng: 63, lat: 26, online: true, cpu: 10, trust: 100 },
-            { id: 'node-sched', name: 'Core Scheduler', type: 'sched', lng: 52, lat: 48, online: true, cpu: 50, trust: 100 },
-            { id: 'node-ng', name: 'Nigeria (Worker)', type: 'worker', lng: 32, lat: 46, online: true, cpu: 20, trust: 90 },
-            { id: 'node-ke', name: 'Kenya (Worker)', type: 'worker', lng: 73, lat: 54, online: true, cpu: 30, trust: 80 },
-            { id: 'node-za', name: 'S. Africa (Worker)', type: 'worker', lng: 55, lat: 82, online: true, cpu: 25, trust: 50 }
-        ];
-
-        let currentActiveWorker = mapNodes[2];
+        let mapNodes = [];
+        let currentActiveWorker = null;
 
         function renderMapNodes() {
             const container = document.getElementById('nodes-container');
-            if(!container) return;
+            if (!container) return;
             container.innerHTML = '';
-            
+            if (!mapNodes.length) {
+                const empty = document.createElement('div');
+                empty.className = 'live-node-empty';
+                empty.textContent = 'No live worker agents are connected yet. Start a Docker worker agent to see it here.';
+                container.appendChild(empty);
+                return;
+            }
+            const list = document.createElement('div');
+            list.className = 'live-node-list';
             mapNodes.forEach(node => {
-                let cpuClass = 'cpu-low';
-                if (node.cpu > 70) cpuClass = 'cpu-high';
-                else if (node.cpu > 40) cpuClass = 'cpu-med';
-
-                let trustClass = 'trust-100';
-                if (node.trust <= 50) trustClass = 'trust-50';
-                if (node.trust <= 20) trustClass = 'trust-20';
-
-                let onlineClass = node.online ? '' : 'offline';
-                
-                let extraStyle = '';
-                if(node.type === 'dev') extraStyle = `border-color: var(--dev); box-shadow: 0 0 10px var(--dev);`;
-                if(node.type === 'sched') extraStyle = `border-color: var(--purple); box-shadow: 0 0 10px var(--purple); border-radius: 4px;`; 
-
-                const html = `
-                    <div class="map-node ${cpuClass} ${trustClass} ${onlineClass}" id="${node.id}" style="top: ${node.lat}%; left: ${node.lng}%;">
-                        <div class="map-pulse"></div>
-                        <div class="map-dot" style="${extraStyle}"></div>
-                        <div class="map-label">● ${node.name}</div>
-                    </div>
-                `;
-                container.insertAdjacentHTML('beforeend', html);
+                const row = document.createElement('div');
+                row.className = 'live-node-row';
+                row.textContent = node.id + ' · ' + (node.country || 'Unknown') +
+                    ' · CPU ' + Math.round(node.cpu || 0) + '%' +
+                    ' · ' + (node.busy ? 'BUSY' : 'AVAILABLE');
+                list.appendChild(row);
             });
+            container.appendChild(list);
         }
 
         const packetQueue = [];
@@ -488,7 +467,7 @@
         }
 
         const pythonSnippet = "import hashlib\nimport time\n\nstart_time = time.time()\nprint('🌍 OpenRAG Edge Node Activated!')\nprint('⚙️ Initiating Proof of Work...')\n\ndata = 'OpenRAG_Block_99'\nnonce = 0\nwhile True:\n    text = f'{data}{nonce}'.encode('utf-8')\n    if hashlib.sha256(text).hexdigest().startswith('0000'): break\n    nonce += 1\n\nprint(f'✅ Block Solved! Nonce: {nonce}')\nprint(f'⏱️ Time: {(time.time() - start_time) * 1000:.2f} ms')";
-        const jsSnippet = "const start = Date.now();\nlet output = '🌍 OpenRAG V8 Node Activated!\\n';\noutput += '⚙️ Discovering Primes...\\n';\n\nlet primesFound = 0;\nfor (let num = 2; num < 30000; num++) {\n    let isPrime = true;\n    for (let i = 2; i <= Math.sqrt(num); i++) {\n        if (num % i === 0) { isPrime = false; break; }\n    }\n    if (isPrime) primesFound++;\n}\n\noutput += `✅ Found ${primesFound} primes!\\n`;\noutput += `⏱️ Execution: ${Date.now() - start} ms`;\nreturn output;";
+        const jsSnippet = "const start = Date.now();\nlet output = '🌍 OpenRAG V8 Node Activated!\\n';\noutput += '⚙️ Discovering Primes...\\n';\n\nlet primesFound = 0;\nfor (let num = 2; num < 30000; num++) {\n    let isPrime = true;\n    for (let i = 2; i <= Math.sqrt(num); i++) {\n        if (num % i === 0) { isPrime = false; break; }\n    }\n    if (isPrime) primesFound++;\n}\n\noutput += `✅ Found ${primesFound} primes!\\n`;\noutput += `⏱️ Execution: ${Date.now() - start} ms`;\nconsole.log(output);";
 
         function addFeedEvent(containerId, event) {
             const el = document.getElementById(containerId);
@@ -496,8 +475,22 @@
             const time = new Date().toLocaleTimeString('en-US', { hour12: false });
             let badgeClass = `badge-${event.severity || 'INFO'}`;
             let msgText = event.msg || JSON.stringify(event.reason || event.jobId || event.type);
-            const html = `<div class="feed-item fade-in"><div class="feed-time">${time}</div><div><span class="badge ${badgeClass}">${event.type || 'EVENT'}</span> <span style="color:var(--text); margin-left: 5px;">${msgText}</span></div></div>`;
-            el.insertAdjacentHTML('afterbegin', html);
+            const item = document.createElement('div');
+            item.className = 'feed-item fade-in';
+            const timeNode = document.createElement('div');
+            timeNode.className = 'feed-time';
+            timeNode.textContent = time;
+            const body = document.createElement('div');
+            const badge = document.createElement('span');
+            badge.className = 'badge ' + (event.severity || 'INFO');
+            badge.textContent = event.type || 'EVENT';
+            const message = document.createElement('span');
+            message.style.color = 'var(--text)';
+            message.style.marginLeft = '5px';
+            message.textContent = String(msgText);
+            body.append(badge, message);
+            item.append(timeNode, body);
+            el.prepend(item);
             if (el.children.length > 50) el.lastElementChild.remove();
         }
 
@@ -511,8 +504,19 @@
             if(type === 'warn') colorCls = 'log-warn';
             if(type === 'err') colorCls = 'log-err';
             
-            const html = `<div class="log-line"><span class="log-time">[${time}]</span><span class="log-src">core:</span><span class="${colorCls}">${msg}</span></div>`;
-            term.insertAdjacentHTML('beforeend', html);
+            const line = document.createElement('div');
+            line.className = 'log-line';
+            const timestamp = document.createElement('span');
+            timestamp.className = 'log-time';
+            timestamp.textContent = '[' + time + ']';
+            const source = document.createElement('span');
+            source.className = 'log-src';
+            source.textContent = 'core:';
+            const message = document.createElement('span');
+            message.className = colorCls;
+            message.textContent = String(msg);
+            line.append(timestamp, source, message);
+            term.appendChild(line);
             term.scrollTop = term.scrollHeight;
         }
 
@@ -540,7 +544,19 @@
                 }, 300);
             }, 1000);
 
-            socket = io(window.location.origin);
+            const authRole = role.includes('worker') ? 'worker' : role;
+            const tokenKey = 'openrag-token-' + authRole;
+            let accessToken = sessionStorage.getItem(tokenKey);
+            if (!accessToken) {
+                accessToken = window.prompt('Enter the access token for the ' + authRole + ' role:') || '';
+                if (accessToken) sessionStorage.setItem(tokenKey, accessToken);
+            }
+            socket = io(window.location.origin, { auth: { role: authRole, token: accessToken } });
+            socket.on('connect_error', (error) => {
+                addFeedEvent(role === 'guest' ? 'global-feed' : 'worker-terminal', {
+                    type: 'SECURITY', severity: 'ERROR', msg: 'Connection rejected: ' + error.message
+                });
+            });
 
             socket.on('connect', () => {
                 if(role === 'guest') {
@@ -581,130 +597,36 @@
                 if(document.getElementById('stat-queue')) document.getElementById('stat-queue').innerText = data.realQueue || 0;
                 
                 if (data.mapData && role === 'guest') {
-                    data.mapData.forEach(incoming => {
-                        const existing = mapNodes.find(n => n.id === incoming.id);
-                        if (existing) { existing.cpu = incoming.cpu; existing.trust = incoming.trust; existing.online = incoming.online; }
-                    });
+                    mapNodes = data.mapData;
                     renderMapNodes();
                 }
             });
 
-            // UNIVERSAL WORKER LOGIC (HYBRID NODE FIX)
+            // Browser worker dashboards are monitor-only; compute runs through the standalone Docker agent.
             if (role.includes('worker')) {
-                let pyodideOutput = ""; 
-                
-                logToWorkerTerminal('Booting Universal Edge Environment...', 'msg');
-
-                // ⚡ CORE FIX: Every Node now registers with BOTH Python and Javascript capabilities!
-                socket.emit('NODE_REGISTER', {
-                    wallet: `WK_${Math.random().toString(36).substring(5).toUpperCase()}`,
-                    geo: { physicalCountry: "Egypt", networkCountry: "Kenya" },
-                    capabilities: { platform: navigator.platform, cpu: 8 },
-                    runtimes: [
-                        { type: "python", version: "3.11", status: "Ready", wasm: true },
-                        { type: "javascript", version: "ES6", status: "Ready", wasm: false }
-                    ]
-                });
-
-                // Load Pyodide in the background for ALL workers to make them true Universal Nodes
-                try {
-                    logToWorkerTerminal('Fetching Pyodide runtime (v0.25.0)...', 'msg');
-                    pyodide = await loadPyodide({
-                        stdout: (text) => { pyodideOutput += text + '\n'; logToWorkerTerminal(`[STDOUT] ${text}`, 'msg'); },
-                        stderr: (text) => { pyodideOutput += '[ERROR] ' + text + '\n'; logToWorkerTerminal(`[STDERR] ${text}`, 'err'); }
-                    });
-                    logToWorkerTerminal('Python 3.11 Secure Sandbox Isolated.', 'success');
-                } catch (e) { logToWorkerTerminal('Python Sandbox Error: ' + e.message, 'err'); }
-                
-                logToWorkerTerminal('Native JavaScript V8 Engine Ready.', 'success');
-
-                socket.on('BALANCE_UPDATE', (data) => {
-                    document.getElementById('w-balance').innerText = `${data.balance} 🐚`;
-                    document.getElementById('w-status').innerText = 'AVAILABLE';
-                    document.getElementById('w-status').style.color = 'var(--primary)';
-                    logToWorkerTerminal(`Connection Established. Ledger synced.`, 'success');
-                    
-                    if(!telemetryInterval) {
-                        telemetryInterval = setInterval(() => {
-                            workerSimulatedCpu = workerIsExecuting ? Math.floor(Math.random() * 20) + 75 : Math.floor(Math.random() * 15) + 5;
-                            workerSimulatedRam = workerIsExecuting ? Math.floor(Math.random() * 10) + 60 : Math.floor(Math.random() * 5) + 30;
-                            
-                            document.getElementById('w-cpu').innerText = `${workerSimulatedCpu}%`;
-                            document.getElementById('w-ram').innerText = `${workerSimulatedRam}%`;
-                            socket.emit('NODE_HEARTBEAT', { cpuUsage: workerSimulatedCpu, memoryUsage: workerSimulatedRam });
-                        }, 3000);
-                    }
-                });
-
-                // DYNAMIC EXECUTION BASED ON JOB RUNTIME
-                socket.on('JOB_EXECUTE', async (data) => {
-                    workerIsExecuting = true;
-                    document.getElementById('w-status').innerText = 'EXECUTING';
-                    document.getElementById('w-status').style.color = 'var(--danger)';
-                    document.getElementById('job-monitor').classList.add('executing');
-                    document.getElementById('w-job-title').innerText = `JOB: ${data.jobId.split('_').pop()}`;
-                    document.getElementById('w-job-sub').innerHTML = `Lease: <span style="color:var(--danger);">LOCKED 🔒</span>`;
-
-                    logToWorkerTerminal(`Scheduler assigned Lease for Job ${data.jobId} [${data.runtime.toUpperCase()}]`, 'warn');
-                    logToWorkerTerminal(`Locking Node & executing payload...`, 'msg');
-                    
-                    currentLease = setInterval(() => socket.emit('JOB_HEARTBEAT', { jobId: data.jobId }), 5000);
-
-                    let finalResult = "";
-                    try {
-                        if (data.runtime === 'python') {
-                            if (pyodide) {
-                                pyodideOutput = ""; 
-                                let evalResult = await pyodide.runPythonAsync(data.payload);
-                                finalResult = pyodideOutput;
-                                if (evalResult !== undefined && evalResult !== null) finalResult += (finalResult ? "\n" : "") + evalResult.toString();
-                                finalResult = finalResult.trim();
-                            } else {
-                                finalResult = "Error: Python runtime failed to load.";
-                            }
-                        } else {
-                            // Run as JavaScript
-                            let jsResult = new Function(data.payload)();
-                            finalResult = jsResult !== undefined ? String(jsResult) : "Executed Successfully";
-                        }
-                        
-                        if (!finalResult) finalResult = "Executed Successfully (No output generated)";
-                    } catch (e) { 
-                        finalResult = `Error: ${e.message}`; 
-                        logToWorkerTerminal(`Execution Failed`, 'err'); 
-                    }
-
-                    clearInterval(currentLease);
-                    
-                    setTimeout(() => {
-                        logToWorkerTerminal(`Execution complete. Uploading Proof of Compute...`, 'success');
-                        socket.emit('JOB_COMPLETE', { jobId: data.jobId, result: finalResult });
-                        
-                        workerIsExecuting = false;
-                        document.getElementById('w-status').innerText = 'AVAILABLE';
-                        document.getElementById('w-status').style.color = 'var(--primary)';
-                        document.getElementById('job-monitor').classList.remove('executing');
-                        document.getElementById('w-job-title').innerText = `AWAITING JOBS`;
-                        document.getElementById('w-job-sub').innerHTML = `Lease Status: <span style="color:var(--primary);">AVAILABLE 🔓</span>`;
-                        logToWorkerTerminal(`Lease Released. Ready for next workload.`, 'msg');
-                    }, 1000);
+                document.getElementById('w-status').innerText = 'MONITOR ONLY';
+                logToWorkerTerminal('This browser session does not execute workloads. Install the standalone Docker worker agent on a dedicated VM to contribute compute.', 'warn');
+                socket.on('DASHBOARD_METRICS', (data) => {
+                    document.getElementById('w-status').innerText = 'CONNECTED / MONITOR';
+                    const agents = data.mapData || [];
+                    document.getElementById('w-balance').innerText = (data.activeNodes || 0) + ' nodes';
+                    document.getElementById('w-cpu').innerText = (agents.length ? Math.round(agents.reduce((sum, node) => sum + (node.cpu || 0), 0) / agents.length) : 0) + '%';
+                    document.getElementById('w-ram').innerText = (agents.length ? Math.round(agents.reduce((sum, node) => sum + (node.ram || 0), 0) / agents.length) : 0) + '%';
                 });
             }
 
             // DEV LOGIC
             if (role === 'developer') {
-                socket.on('JOB_RESULT', (data) => {
-                    setPipelineProgress(5);
-                    setTimeout(() => {
-                        document.getElementById('dev-btn').disabled = false;
-                        document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Dispatch to Federation (Cost: 15 🐚)';
-                        document.getElementById('res-node').innerText = data.worker || '---';
-                        document.getElementById('res-time').innerText = `${data.executionTime} ms`;
-                        document.getElementById('res-output').innerText = data.result;
-                        document.getElementById('result-box').style.display = 'grid';
-                        document.getElementById('pipeline').style.display = 'none';
-                    }, 800);
+                socket.on('JOB_REJECTED', (data) => {
+                    document.getElementById('dev-btn').disabled = false;
+                    document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Submit Isolated Job';
+                    document.getElementById('pipeline').style.display = 'none';
+                    alert(data.reason || 'Job rejected by coordinator.');
                 });
+                socket.on('ACTION_REJECTED', (data) => alert(data.reason || 'Action rejected.'));
+
+                // Results are read from the authenticated task API; clients cannot submit their own results.
+
             }
         }
 
@@ -732,32 +654,67 @@
             if (stepNum === 1) { prog.style.width = '20%'; pText.innerText = "Queued to Scheduler..."; }
             if (stepNum === 2) { prog.style.width = '40%'; pText.innerText = "Scheduler Matching Node..."; }
             if (stepNum === 3) { prog.style.width = '60%'; pText.innerText = "Lease Granted & Node Locked..."; }
-            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Executing Secure Workload..."; }
-            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "SUCCESS!"; }
+            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Executing in isolated worker..."; }
+            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "Execution completed."; }
         }
 
-        function dispatchJob() {
-            if (devBudget < 15) { alert("⚠️ Insufficient Cowries (🐚)!"); return; }
-            devBudget -= 15;
-            document.getElementById('dev-budget').innerText = `${devBudget} 🐚`;
-
-            document.getElementById('dev-btn').disabled = true;
-            document.getElementById('dev-btn').innerText = 'Processing...';
-            document.getElementById('result-box').style.display = 'none';
+        async function dispatchJob() {
+            const button = document.getElementById('dev-btn');
+            const progress = document.getElementById('progress-text');
+            const resultBox = document.getElementById('result-box');
+            const token = sessionStorage.getItem('openrag-token-developer');
+            if (!token) { alert('Developer token is missing. Reconnect and enter your developer token.'); return; }
+            button.disabled = true;
+            button.innerText = 'Submitting secure job...';
+            resultBox.style.display = 'none';
             document.getElementById('pipeline').style.display = 'flex';
-            document.getElementById('progress-text').style.display = 'block';
-
-            setPipelineProgress(1);
-            socket.emit('JOB_CREATE', { 
-                data: codeEditor.getValue(), 
-                runtime: document.getElementById('job-runtime').value, 
-                priority: parseInt(document.getElementById('job-priority').value), 
-                tags: ["Browser"] 
-            });
-
-            setTimeout(() => setPipelineProgress(2), 600);
-            setTimeout(() => setPipelineProgress(3), 1200);
-            setTimeout(() => setPipelineProgress(4), 1800);
+            progress.style.display = 'block';
+            progress.innerText = 'Submitting task to coordinator...';
+            try {
+                const submitted = await fetch('/api/jobs', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ code: codeEditor.getValue(), runtime: document.getElementById('job-runtime').value, timeoutMs: 10000 })
+                });
+                const payload = await submitted.json();
+                if (!submitted.ok) throw new Error(payload.error || 'Job submission failed');
+                const taskId = payload.task.id;
+                setPipelineProgress(1);
+                setPipelineProgress(2);
+                button.innerText = 'Waiting for worker...';
+                let task = null;
+                for (let attempt = 0; attempt < 90; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                    const response = await fetch('/api/jobs/' + encodeURIComponent(taskId), {
+                        headers: { 'authorization': 'Bearer ' + token }
+                    });
+                    const state = await response.json();
+                    if (!response.ok) throw new Error(state.error || 'Could not read task status');
+                    task = state.task;
+                    if (task.status === 'running') { setPipelineProgress(3); setPipelineProgress(4); }
+                    if (task.status === 'completed' || task.status === 'failed') break;
+                }
+                if (!task || !['completed', 'failed'].includes(task.status)) {
+                    progress.innerText = 'Task is still running. Task ID: ' + taskId;
+                    return;
+                }
+                setPipelineProgress(5);
+                if (task.status === 'failed') throw new Error(task.error || 'All worker attempts failed');
+                document.getElementById('res-title').innerText = 'EXECUTION SUCCESSFUL';
+                document.getElementById('res-node').innerText = task.completedBy || 'worker';
+                document.getElementById('res-time').innerText = Math.max(0, new Date(task.updatedAt) - new Date(task.createdAt)) + ' ms';
+                document.getElementById('res-output').innerText = task.result ? task.result.stdout : '';
+                if (task.result && task.result.stderr) document.getElementById('res-output').innerText += '\\n[stderr]\\n' + task.result.stderr;
+                resultBox.style.display = 'grid';
+                progress.innerText = 'Completed · ' + task.id;
+            } catch (error) {
+                document.getElementById('res-title').innerText = 'EXECUTION FAILED';
+                progress.innerText = 'Failed: ' + error.message;
+                alert(error.message);
+            } finally {
+                button.disabled = false;
+                button.innerText = 'Submit Isolated Job';
+            }
         }
     </script>
 </body>

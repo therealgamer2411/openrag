@@ -1,0 +1,29 @@
+# OpenRAG worker security
+
+The worker agent is opt-in and runs jobs only after a worker process explicitly joins the coordinator. Each job is executed in a disposable Docker container with no network, a read-only root filesystem, a non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and a hard timeout.
+
+## Host trust boundary
+
+**Docker daemon access is effectively host-root access.** The worker host must be a dedicated machine or VM that contains no personal files, credentials, browser sessions, or production services. Never mount the Docker socket into an untrusted multi-tenant application. The Compose file mounts the socket only because the agent needs to start disposable sandbox containers; this does not make the agent itself harmless if compromised.
+
+Use a current Docker Engine with default seccomp/AppArmor or an equivalent mandatory access-control profile. Do not run the worker as a privileged container. Keep the host patched and monitor it. The execution containers have no network, but they still share the host kernel; for hostile workloads, use a dedicated VM/microVM boundary rather than relying on containers alone.
+
+## Supported workloads
+
+- JavaScript: Node.js 22 Alpine image.
+- Python: Python 3.12 Alpine image.
+- No outbound network access.
+- No external packages, persistent files, or host mounts are provided to jobs.
+- Results are stdout/stderr and exit status only. Never submit secrets as job input.
+
+Pre-pull the images on the worker host before enabling it: `docker pull node:22-alpine` and `docker pull python:3.12-alpine`.
+
+## Worker setup
+
+1. Assign the device a stable `OPENRAG_WORKER_ID` (for example `worker-01`) and generate a unique token of at least 32 random characters.
+2. Add the exact ID-to-token pair to `OPENRAG_WORKER_TOKENS` on the coordinator as a JSON object. Do not reuse a token for another worker. Keep the separate `OPENRAG_WORKER_TOKEN` role secret configured for browser-only telemetry sessions; it is not accepted by worker HTTP endpoints while the map is enabled.
+3. Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the same `OPENRAG_WORKER_ID`, and that device's unique `OPENRAG_WORKER_TOKEN`.
+4. Run `docker compose -f docker-compose.worker.yml up --build -d`.
+5. If a worker host is lost or compromised, remove its entry from `OPENRAG_WORKER_TOKENS` and restart the coordinator; other workers keep their separate credentials.
+
+For local development only, leaving `OPENRAG_WORKER_TOKENS` unset makes the shared `OPENRAG_WORKER_TOKEN` usable by worker HTTP endpoints as well. Per-worker static credentials improve isolation and revocation, but they are not hardware-backed identity or automated enrollment. Signed job manifests, independent result verification, and a formal enrollment lifecycle remain required before production use.
