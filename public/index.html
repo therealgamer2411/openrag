@@ -183,17 +183,17 @@
                 <div class="role-card" onclick="initApp('developer')" style="border-top: 4px solid var(--dev);">
                     <div class="role-icon" style="color: var(--dev); background: rgba(77,163,255,0.1);"><i data-lucide="layout-dashboard"></i></div>
                     <h3>Institution (Dev)</h3>
-                    <p>Dispatch AI workloads, monitor execution pipelines, and manage your budget.</p>
+                    <p>Submit workload requests (execution remains disabled until an isolated runner is configured).</p>
                 </div>
                 <div class="role-card" onclick="initApp('desktop-worker')" style="border-top: 4px solid var(--warning);">
                     <div class="role-icon" style="color: var(--warning); background: rgba(255,181,71,0.1);"><i data-lucide="monitor"></i></div>
                     <h3>Desktop Node (Hybrid)</h3>
-                    <p>Contribute compute power via Pyodide (Python) & Native V8 (JS) simultaneously.</p>
+                    <p>Register a worker node. Remote workload execution is currently disabled for safety.</p>
                 </div>
                 <div class="role-card" onclick="initApp('mobile-worker')" style="border-top: 4px solid var(--primary);">
                     <div class="role-icon" style="color: var(--primary); background: rgba(0,208,132,0.1);"><i data-lucide="smartphone"></i></div>
                     <h3>Mobile Node (Hybrid)</h3>
-                    <p>Lightweight execution utilizing available background device memory seamlessly.</p>
+                    <p>Register a mobile worker node. Remote workload execution is currently disabled for safety.</p>
                 </div>
                 <div class="role-card" onclick="initApp('guest')" style="border-top: 4px solid var(--purple);">
                     <div class="role-icon" style="color: var(--purple); background: rgba(124,92,252,0.1);"><i data-lucide="globe-2"></i></div>
@@ -539,13 +539,14 @@
                 }, 300);
             }, 1000);
 
-            const tokenKey = 'openrag-token-' + role;
+            const authRole = role.includes('worker') ? 'worker' : role;
+            const tokenKey = 'openrag-token-' + authRole;
             let accessToken = sessionStorage.getItem(tokenKey);
             if (!accessToken) {
-                accessToken = window.prompt('Enter the access token for the ' + role + ' role:') || '';
+                accessToken = window.prompt('Enter the access token for the ' + authRole + ' role:') || '';
                 if (accessToken) sessionStorage.setItem(tokenKey, accessToken);
             }
-            socket = io(window.location.origin, { auth: { role, token: accessToken } });
+            socket = io(window.location.origin, { auth: { role: authRole, token: accessToken } });
             socket.on('connect_error', (error) => {
                 addFeedEvent(role === 'guest' ? 'global-feed' : 'worker-terminal', {
                     type: 'SECURITY', severity: 'ERROR', msg: 'Connection rejected: ' + error.message
@@ -676,8 +677,7 @@
 
         function dispatchJob() {
             if (devBudget < 15) { alert("⚠️ Insufficient Cowries (🐚)!"); return; }
-            devBudget -= 15;
-            document.getElementById('dev-budget').innerText = `${devBudget} 🐚`;
+            // Budget is display-only until server-side accounting is implemented.
 
             document.getElementById('dev-btn').disabled = true;
             document.getElementById('dev-btn').innerText = 'Processing...';
