@@ -65,7 +65,7 @@ function makePublicMetrics(nodes, queueLength, assigned) {
     stats: { countries: new Set(list.map(n => n.country)).size, todayJobs: assigned,
       availableCapacity: list.filter(n => !n.busy).length, onlineWorkers: list.length,
       offlineWorkers: 0, rewardPool: 0 },
-    mapData: list.map(n => ({ id: n.id, country: n.country, cpu: n.cpuUsage, trust: n.trust, online: true }))
+    mapData: list.map(n => ({ id: n.id, country: n.country, cpu: n.cpuUsage, trust: n.trust, online: true, busy: Boolean(n.busy), type: 'worker' }))
   };
 }
 function bearer(req) {
