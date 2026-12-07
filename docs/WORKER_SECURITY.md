@@ -14,7 +14,7 @@ Use a current Docker Engine with default seccomp/AppArmor or an equivalent manda
 - Python: Python 3.12 Alpine image.
 - No outbound network access.
 - No external packages, persistent files, or host mounts are provided to jobs.
-- Results are stdout/stderr and exit status only. Never submit secrets as job input.
+- Results are stdout/stderr and exit status only. A successful result is held in a verification queue until a second distinct worker ID produces the same stdout and exit code. If the first two workers disagree, a third distinct worker can establish a 2-of-3 majority. Never submit secrets as job input.
 
 Pre-pull the images on the worker host before enabling it: `docker pull node:22-alpine` and `docker pull python:3.12-alpine`.
 
@@ -26,4 +26,4 @@ Pre-pull the images on the worker host before enabling it: `docker pull node:22-
 4. Run `docker compose -f docker-compose.worker.yml up --build -d`.
 5. If a worker host is lost or compromised, remove its entry from `OPENRAG_WORKER_TOKENS` and restart the coordinator; other workers keep their separate credentials.
 
-For local development only, leaving `OPENRAG_WORKER_TOKENS` unset makes the shared `OPENRAG_WORKER_TOKEN` usable by worker HTTP endpoints as well. Per-worker static credentials improve isolation and revocation, but they are not hardware-backed identity or automated enrollment. Signed job manifests, independent result verification, and a formal enrollment lifecycle remain required before production use.
+For local development only, leaving `OPENRAG_WORKER_TOKENS` unset makes the shared `OPENRAG_WORKER_TOKEN` usable by worker HTTP endpoints as well. Per-worker static credentials improve isolation and revocation, but they are not hardware-backed identity or automated enrollment. The result-verification quorum reduces reliance on one worker, but distinct worker IDs do not prove distinct physical operators or devices; two colluding IDs can agree on a false result. Signed job manifests, stronger identity/enrollment, and a formal trust model remain required before production use. See [RESULT_VERIFICATION.md](RESULT_VERIFICATION.md).
