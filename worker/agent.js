@@ -2,7 +2,7 @@
 const os = require('node:os');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
-const { executeInDocker } = require('../lib/docker-executor');
+const { executeInDocker, IMAGES } = require('../lib/docker-executor');
 const { verifyTaskManifest } = require('../lib/task-manifest');
 const {
   createWorkerIdentityProof, publicKeyFingerprint
@@ -99,7 +99,22 @@ async function main() {
   const sendHeartbeat = () => api('/api/worker/heartbeat', {
     workerId: WORKER_ID,
     cpuUsage: Math.min(100, Math.round((os.loadavg()[0] / Math.max(os.cpus().length, 1)) * 100)),
-    memoryUsage: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 100)
+    memoryUsage: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 100),
+    capabilities: {
+      schemaVersion: 1,
+      executor: 'docker',
+      runtimes: Object.entries(IMAGES).map(([name, image]) => ({ name, image })),
+      host: {
+        platform: os.platform(),
+        arch: os.arch(),
+        logicalCpus: os.cpus().length,
+        memoryBytes: os.totalmem()
+      }
+    }
+  }).then(result => {
+    if (result.capabilityDigest) {
+      console.log('[OpenRAG worker] capabilities registered digest=' + result.capabilityDigest);
+    }
   }).catch(error => console.warn('[OpenRAG worker] heartbeat: ' + error.message));
   await sendHeartbeat();
   heartbeatTimer = setInterval(sendHeartbeat, 10000);

@@ -11,6 +11,7 @@
 - Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, recovery of interrupted tasks after coordinator restart, and coordinator-measured wall-time records for task attempts.
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
 - Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
+- Persistent worker capability registry populated by authenticated heartbeats, recording Docker runtime support and self-reported host metadata with explicit trust labels. See [WORKER_CAPABILITY_REGISTRY.md](docs/WORKER_CAPABILITY_REGISTRY.md).
 - JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
 - The coordinator signs each leased task manifest with Ed25519; workers verify the signature and source-code hash before execution.
 - Optional worker identity enrollment: workers prove possession of persistent Ed25519 keys through one-time Coordinator challenges; the Coordinator pins each worker public-key fingerprint and requires signed, replay-protected HTTP requests from enrolled workers.
