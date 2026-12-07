@@ -71,7 +71,7 @@ Claude-generated code or recommendations will not be treated as trusted by defau
 ## 6. Current implementation — evidence-backed
 
 Implemented on the `security/hardening-v1` branch:
-- Express and Socket.IO coordinator with guest/developer role tokens and optional per-worker HTTP bearer credentials configured by stable worker ID; a shared worker-token fallback remains for local development.
+- Express and Socket.IO coordinator with guest, browser-telemetry worker, and developer role tokens, plus optional per-worker HTTP bearer credentials for standalone agents configured by stable worker ID.
 - Exact-origin allowlisting, bounded payloads, connection caps, and job-submission rate limits.
 - Atomic JSON-backed task persistence with serialized writes, recovery after failed persistence attempts, task leases, retry limits, and recovery after coordinator restart or expired leases.
 - Authenticated task submission, per-worker credential checks, worker heartbeat/claim/completion/failure, and task-status API; overlapping claims from one worker are rejected.
@@ -85,7 +85,7 @@ Latest previously verified successful CI evidence is run 47767180684 for commit 
 ## 7. Known limitations — disclose clearly
 
 - The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
-- Optional per-worker static bearer credentials can be configured by worker ID, with individual revocation by removing an entry and restarting the coordinator. If the map is not configured, the shared worker token remains a local-development fallback. Automated enrollment, hardware-backed identity, and self-service rotation are not implemented.
+- Optional per-worker static bearer credentials can be configured by worker ID, with individual revocation by removing an entry and restarting the coordinator. The shared worker-role token remains available for browser-only telemetry and is accepted by worker HTTP endpoints only when the per-worker map is unset. Automated enrollment, hardware-backed identity, and self-service rotation are not implemented.
 - Workers can submit fabricated results. A SHA-256 digest is an output fingerprint, not proof of correct computation.
 - The JSON persistence layer is single-coordinator only; it is not suitable for horizontal multi-coordinator operation.
 - Docker socket access is effectively host-root access. Workers must run on dedicated disposable VMs; containers share the host kernel. Hostile public workloads need a stronger isolation boundary such as microVMs.
