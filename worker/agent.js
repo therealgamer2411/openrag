@@ -15,6 +15,7 @@ if (base.protocol !== 'https:' && base.hostname !== 'localhost' && base.hostname
   throw new Error('Worker coordinator URL must use HTTPS except for localhost testing.');
 }
 let stopping = false;
+let heartbeatTimer = null;
 async function api(path, body) {
   const response = await fetch(new URL(path, base), {
     method: 'POST',
@@ -34,8 +35,7 @@ async function main() {
     memoryUsage: Math.round(((os.totalmem() - os.freemem()) / os.totalmem()) * 100)
   }).catch(error => console.warn('[OpenRAG worker] heartbeat: ' + error.message));
   await sendHeartbeat();
-  const heartbeatTimer = setInterval(sendHeartbeat, 10000);
-  process.on('exit', () => clearInterval(heartbeatTimer));
+  heartbeatTimer = setInterval(sendHeartbeat, 10000);
   while (!stopping) {
     try {
       const claim = await api('/api/worker/claim', { workerId: WORKER_ID });
@@ -56,6 +56,6 @@ async function main() {
     }
   }
 }
-process.on('SIGINT', () => { stopping = true; });
-process.on('SIGTERM', () => { stopping = true; });
+process.on('SIGINT', () => { stopping = true; clearInterval(heartbeatTimer); });
+process.on('SIGTERM', () => { stopping = true; clearInterval(heartbeatTimer); });
 main().catch(error => { console.error(error); process.exitCode = 1; });
