@@ -39,8 +39,15 @@ jobs:
           node --check lib/task-manifest.js
           node --check lib/docker-executor.js
           node --check scripts/generate-manifest-keys.js
+          node --check scripts/smoke.js
           node --check persistence-lab/mesh-protocol.js
           node --check persistence-lab/mesh-client.js
+      - name: Pull isolated runtime images
+        run: |
+          docker pull node:22-alpine
+          docker pull python:3.12-alpine
+      - name: Run real coordinator and two-worker smoke test
+        run: npm run smoke
       - run: npm test
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high
