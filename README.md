@@ -122,7 +122,7 @@ Supported runtimes are `javascript` and `python`. Source is limited to 64 KiB an
 
 ## Tests and validation
 
-Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull requests. Tests cover token authentication, task lifecycle and recovery, API role checks, worker leasing, and Docker isolation flags. They do not replace running a real Docker worker, penetration testing, fuzzing, or reviewing the host threat model.
+Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull requests; maintainers can also trigger the workflow manually from the Actions tab. Tests cover token authentication (including per-worker credentials), task lifecycle and recovery, concurrent worker claims, API role checks, worker leasing, and Docker isolation flags. They do not replace running a real Docker worker, penetration testing, fuzzing, or reviewing the host threat model.
 
 ## Roadmap
 
