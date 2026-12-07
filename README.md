@@ -6,7 +6,7 @@
 
 ## What works in this branch
 
-- Express + Socket.IO coordinator with separate guest, worker, and developer role tokens.
+- Express + Socket.IO coordinator with guest and developer role tokens, plus optional per-worker bearer credentials (a shared worker-token fallback remains available for local development).
 - Exact-origin allowlisting, payload bounds, connection caps, and developer job-submission rate limits.
 - Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, and recovery of interrupted tasks after coordinator restart.
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
@@ -19,7 +19,7 @@
 
 The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
 
-The worker token is currently a shared role token, not a per-device credential. A worker can report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, tenant isolation, or automated token revocation. Do not run confidential or safety-critical jobs.
+Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. If the map is unset, the shared `OPENRAG_WORKER_TOKEN` fallback is intended for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. A worker can still report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
 
 The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
@@ -58,13 +58,13 @@ npm ci
 cp .env.example .env
 ```
 
-Generate three different random secrets (run the command three times):
+Generate independent random secrets for the guest and developer roles, plus one unique secret for every worker (run the command separately for each):
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Set them as `OPENRAG_GUEST_TOKEN`, `OPENRAG_WORKER_TOKEN`, and `OPENRAG_DEVELOPER_TOKEN`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Never use a wildcard. Keep the `.env` file private.
+Set the guest and developer secrets as `OPENRAG_GUEST_TOKEN` and `OPENRAG_DEVELOPER_TOKEN`. For workers, prefer `OPENRAG_WORKER_TOKENS` with a JSON object mapping each stable worker ID to its unique token, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Never use a wildcard. Keep the `.env` file private.
 
 Start the coordinator:
 
@@ -86,7 +86,7 @@ docker pull node:22-alpine
 docker pull python:3.12-alpine
 ```
 
-Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL and the same worker role token configured on the coordinator, then start:
+Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the exact worker ID registered in `OPENRAG_WORKER_TOKENS`, and that worker's unique token, then start:
 
 ```bash
 docker compose -f docker-compose.worker.yml up --build -d
@@ -126,7 +126,7 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 
 ## Roadmap
 
-- Per-device enrollment, revocation, and scoped credentials.
+- Automated device enrollment, hardware-backed identity, and signed job manifests.
 - PostgreSQL/transactional storage and a distributed queue for multi-coordinator deployments.
 - MicroVM execution backend and signed workload manifests.
 - Independent result verification, reproducible execution, and abuse detection.
