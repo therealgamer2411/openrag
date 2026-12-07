@@ -70,7 +70,7 @@ Claude-generated code or recommendations will not be treated as trusted by defau
 
 ## 6. Current implementation — evidence-backed
 
-Implemented on the `security/hardening-v1` branch:
+Implemented across the `security/hardening-v1` hardening branch and the `security/verified-execution-v1` follow-up branch:
 - Express and Socket.IO coordinator with guest, browser-telemetry worker, and developer role tokens, plus optional per-worker HTTP bearer credentials for standalone agents configured by stable worker ID.
 - Exact-origin allowlisting, bounded payloads, connection caps, and job-submission rate limits.
 - Atomic JSON-backed task persistence with serialized writes, recovery after failed persistence attempts, task leases, retry limits, and recovery after coordinator restart or expired leases.
@@ -81,7 +81,7 @@ Implemented on the `security/hardening-v1` branch:
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-CI validation for the prior hardening branch passed 15 tests, built both Docker images, validated Compose and JavaScript syntax, and reported 0 npm audit vulnerabilities. The cross-worker verification implementation is on the follow-up branch `security/verified-execution-v1`; its CI must pass before the changes are merged.
+The follow-up verification branch passed CI on both push run [47789512997](https://github.com/therealgamer2411/openrag/actions/runs/47789512997) and pull-request run [47789543394](https://github.com/therealgamer2411/openrag/actions/runs/47789543394), for head `b897330b45e141dd922588a78f3b4704a43f61b1`: 18 tests passed, 0 failed; both Docker images built; Compose validation and JavaScript syntax checks passed; `npm audit` reported 0 vulnerabilities. Re-run CI on any later code changes and on the final merge commit.
 
 ## 7. Known limitations — disclose clearly
 
