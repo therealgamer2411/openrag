@@ -82,7 +82,7 @@ Implemented across the `security/hardening-v1` hardening branch and the `securit
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-The cross-worker verification implementation passed CI on push run [47789512997](https://github.com/therealgamer2411/openrag/actions/runs/47789512997) and pull-request run [47789543394](https://github.com/therealgamer2411/openrag/actions/runs/47789543394), for head `b897330b45e141dd922588a78f3b4704a43f61b1`: 18 tests passed, 0 failed; both Docker images built; Compose validation and JavaScript syntax checks passed; `npm audit` reported 0 vulnerabilities. Ed25519 task-manifest signing and worker verification were added afterward and require their own successful CI run before merge.
+The combined cross-worker verification and Ed25519 task-manifest implementation passed CI on push run [47790536835](https://github.com/therealgamer2411/openrag/actions/runs/47790536835) and pull-request run [47790546434](https://github.com/therealgamer2411/openrag/actions/runs/47790546434), for code head `f28884aba900539c6f95bc886f76d068dd0453be`: 21 tests passed, 0 failed; both Docker images built; Compose validation and JavaScript syntax checks passed; `npm audit` reported 0 vulnerabilities. Re-run CI on subsequent code changes and the final merge commit.
 
 ## 7. Known limitations — disclose clearly
 
