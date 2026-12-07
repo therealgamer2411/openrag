@@ -632,18 +632,8 @@
                 });
                 socket.on('ACTION_REJECTED', (data) => alert(data.reason || 'Action rejected.'));
 
-                socket.on('JOB_RESULT', (data) => {
-                    setPipelineProgress(5);
-                    setTimeout(() => {
-                        document.getElementById('dev-btn').disabled = false;
-                        document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Dispatch to Federation (Cost: 15 🐚)';
-                        document.getElementById('res-node').innerText = data.worker || '---';
-                        document.getElementById('res-time').innerText = `${data.executionTime} ms`;
-                        document.getElementById('res-output').innerText = data.result;
-                        document.getElementById('result-box').style.display = 'grid';
-                        document.getElementById('pipeline').style.display = 'none';
-                    }, 800);
-                });
+                // No JOB_RESULT handler: workload execution is disabled in safe mode.
+
             }
         }
 
@@ -671,8 +661,8 @@
             if (stepNum === 1) { prog.style.width = '20%'; pText.innerText = "Queued to Scheduler..."; }
             if (stepNum === 2) { prog.style.width = '40%'; pText.innerText = "Scheduler Matching Node..."; }
             if (stepNum === 3) { prog.style.width = '60%'; pText.innerText = "Lease Granted & Node Locked..."; }
-            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Executing Secure Workload..."; }
-            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "SUCCESS!"; }
+            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Checking safe-mode policy..."; }
+            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "Request rejected: runner unavailable."; }
         }
 
         function dispatchJob() {
