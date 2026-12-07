@@ -117,6 +117,10 @@ All API calls use HTTPS in deployment and a bearer token.
 
 Supported runtimes are `javascript` and `python`. Source is limited to 64 KiB and execution timeout to 15 seconds. Output is truncated to 32 KiB per stream. Jobs are retried up to three attempts.
 
+## Result verification
+
+A successful worker response is not immediately published as completed. The coordinator requires matching output from distinct worker IDs; read [the result-verification protocol](docs/RESULT_VERIFICATION.md) for the state machine, threat model, and limitations.
+
 ## Persistence Lab
 
 [`persistence-lab/`](persistence-lab/README.md) remains a separate research area exploring browser lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. It does not currently provide production P2P transport or background compute.
