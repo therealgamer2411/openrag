@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { executeInDocker } = require('../lib/docker-executor');
 const { verifyTaskManifest } = require('../lib/task-manifest');
+const {
+  createWorkerIdentityProof, publicKeyFingerprint
+} = require('../lib/worker-identity');
 
 const COORDINATOR_URL = process.env.OPENRAG_COORDINATOR_URL;
 const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
@@ -35,8 +38,55 @@ async function api(path, body) {
   if (!response.ok) throw new Error(data.error || 'Coordinator request failed: ' + response.status);
   return data;
 }
+function loadOrCreateIdentityPrivateKey() {
+  const filePath = process.env.OPENRAG_WORKER_IDENTITY_KEY_FILE;
+  if (!filePath) return null;
+  try {
+    const key = crypto.createPrivateKey(fs.readFileSync(filePath, 'utf8'));
+    if (key.asymmetricKeyType !== 'ed25519' || key.type !== 'private') {
+      throw new Error('Worker identity key must be an Ed25519 private key.');
+    }
+    try { fs.chmodSync(filePath, 0o600); } catch {}
+    return key;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw new Error('Cannot load worker identity key: ' + error.message);
+  }
+  const pair = crypto.generateKeyPairSync('ed25519');
+  fs.mkdirSync(require('node:path').dirname(filePath), { recursive: true });
+  const pem = pair.privateKey.export({ type: 'pkcs8', format: 'pem' });
+  try {
+    fs.writeFileSync(filePath, pem, { mode: 0o600, flag: 'wx' });
+    return pair.privateKey;
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    return crypto.createPrivateKey(fs.readFileSync(filePath, 'utf8'));
+  }
+}
+
+async function enrollWorkerIdentity() {
+  const privateKey = loadOrCreateIdentityPrivateKey();
+  if (!privateKey) return;
+  const publicKey = crypto.createPublicKey(privateKey);
+  const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' });
+  const challenge = await api('/api/worker/identity/challenge', {
+    workerId: WORKER_ID, publicKey: publicKeyPem
+  });
+  const proof = createWorkerIdentityProof({
+    workerId: WORKER_ID, challenge: challenge.challenge,
+    privateKey, peerId: null
+  });
+  const result = await api('/api/worker/identity/verify', {
+    workerId: WORKER_ID, challengeId: challenge.challengeId, proof
+  });
+  if (!result.ok || result.fingerprint !== publicKeyFingerprint(publicKey)) {
+    throw new Error('Coordinator did not confirm the pinned worker identity.');
+  }
+  console.log('[OpenRAG worker] identity verified fingerprint=' + result.fingerprint);
+}
+
 async function main() {
   console.log('[OpenRAG worker] id=' + WORKER_ID + ' coordinator=' + base.origin);
+  await enrollWorkerIdentity();
   const sendHeartbeat = () => api('/api/worker/heartbeat', {
     workerId: WORKER_ID,
     cpuUsage: Math.min(100, Math.round((os.loadavg()[0] / Math.max(os.cpus().length, 1)) * 100)),
