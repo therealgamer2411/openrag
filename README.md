@@ -13,7 +13,7 @@
 - Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
 - JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
 - The coordinator signs each leased task manifest with Ed25519; workers verify the signature and source-code hash before execution.
-- Optional worker identity enrollment: workers prove possession of persistent Ed25519 keys through one-time Coordinator challenges; the Coordinator pins each worker public-key fingerprint.
+- Optional worker identity enrollment: workers prove possession of persistent Ed25519 keys through one-time Coordinator challenges; the Coordinator pins each worker public-key fingerprint and requires signed, replay-protected HTTP requests from enrolled workers.
 - Successful results enter a verification queue; two distinct worker IDs must return matching stdout and exit code before the task is marked completed. A third worker can break a disagreement with a 2-of-3 majority.
 - Developer dashboard submits tasks through the authenticated API and displays returned output.
 - Baseline unit and HTTP integration tests plus GitHub Actions CI.
@@ -115,6 +115,8 @@ All API calls use HTTPS in deployment and a bearer token.
 | `GET /api/jobs/:id` | developer | Read status and result |
 | `POST /api/worker/identity/challenge` | worker | Request a one-time identity challenge (unique per-worker token required) |
 | `POST /api/worker/identity/verify` | worker | Prove possession of the pinned Ed25519 worker key |
+
+After enrollment, worker API requests must include both the worker's unique bearer token and an Ed25519 request signature. The signature binds the method, path, body hash, timestamp, and a persisted one-time nonce. See [WORKER_IDENTITY.md](docs/WORKER_IDENTITY.md).
 | `POST /api/worker/heartbeat` | worker | Publish worker health |
 | `POST /api/worker/claim` | worker | Claim one queued task lease |
 | `POST /api/worker/complete` | worker | Submit output for current lease |
