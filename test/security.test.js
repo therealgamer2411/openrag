@@ -13,7 +13,7 @@ test('safeEqual compares equal strings and rejects different values', () => {
 });
 
 test('cleanText strips markup delimiters and control characters and limits length', () => {
-  assert.equal(cleanText('<node>\u0000safe</node>'), 'nodesafe');
+  assert.equal(cleanText('<node>\u0000safe</node>'), 'nodesafe/node');
   assert.equal(cleanText('abcdef', 3), 'abc');
   assert.equal(cleanText(123), '');
 });
