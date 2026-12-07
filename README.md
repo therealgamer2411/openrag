@@ -12,6 +12,7 @@
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
 - Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
 - JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
+- The coordinator signs each leased task manifest with Ed25519; workers verify the signature and source-code hash before execution.
 - Successful results enter a verification queue; two distinct worker IDs must return matching stdout and exit code before the task is marked completed. A third worker can break a disagreement with a 2-of-3 majority.
 - Developer dashboard submits tasks through the authenticated API and displays returned output.
 - Baseline unit and HTTP integration tests plus GitHub Actions CI.
@@ -56,6 +57,7 @@ Requirements: Node.js 20.18.1+ and npm.
 git clone https://github.com/therealgamer2411/openrag.git
 cd openrag
 npm ci
+npm run keys:generate
 cp .env.example .env
 ```
 
@@ -65,7 +67,7 @@ Generate independent random secrets for the guest and developer roles, plus one 
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Set the guest and developer secrets as `OPENRAG_GUEST_TOKEN` and `OPENRAG_DEVELOPER_TOKEN`. For workers, prefer `OPENRAG_WORKER_TOKENS` with a JSON object mapping each stable worker ID to its unique token, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Never use a wildcard. Keep the `.env` file private.
+Set the guest and developer secrets as `OPENRAG_GUEST_TOKEN` and `OPENRAG_DEVELOPER_TOKEN`. For workers, prefer `OPENRAG_WORKER_TOKENS` with a JSON object mapping each stable worker ID to its unique token, for example `OPENRAG_WORKER_TOKENS='{"worker-01":"<64-hex-token>"}'`. Set `ALLOWED_ORIGINS` to the exact origin serving the dashboard, such as `http://localhost:3000`. Keep `OPENRAG_MANIFEST_PRIVATE_KEY_FILE=./keys/manifest-private.pem` and the `.env` file private. The key-generation command creates an Ed25519 key pair; never copy the private key to a worker.
 
 Start the coordinator:
 
@@ -87,7 +89,7 @@ docker pull node:22-alpine
 docker pull python:3.12-alpine
 ```
 
-Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the exact worker ID registered in `OPENRAG_WORKER_TOKENS`, and that worker's unique token, then start:
+Copy only `keys/manifest-public.pem` from the coordinator to the worker host under its local `keys/` directory. Never copy `manifest-private.pem` to a worker. Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the exact worker ID registered in `OPENRAG_WORKER_TOKENS`, that worker's unique token, and `OPENRAG_MANIFEST_PUBLIC_KEY_FILE=/run/openrag-keys/manifest-public.pem`, then start:
 
 ```bash
 docker compose -f docker-compose.worker.yml up --build -d
