@@ -169,9 +169,16 @@ test('worker identity enrollment pins a key and consumes coordinator challenges 
   assert.equal(await reloadedIdentityStore.consumeNonce('worker-enroll-1',
     signedHeaders['x-openrag-worker-nonce']), false);
 
+  const replayBody = { workerId: 'worker-enroll-1', challengeId: challenge.challengeId, proof };
+  const replayHeaders = {
+    ...headers,
+    ...createWorkerRequestAuth({
+      privateKey: workerKeys.privateKey, workerId: 'worker-enroll-1',
+      method: 'POST', path: '/api/worker/identity/verify', body: replayBody
+    })
+  };
   const replay = await fetch(url + '/api/worker/identity/verify', {
-    method: 'POST', headers,
-    body: JSON.stringify({ workerId: 'worker-enroll-1', challengeId: challenge.challengeId, proof })
+    method: 'POST', headers: replayHeaders, body: JSON.stringify(replayBody)
   });
   assert.equal(replay.status, 409);
 
