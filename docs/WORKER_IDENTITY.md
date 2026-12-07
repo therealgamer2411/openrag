@@ -1,59 +1,70 @@
-# Worker Identity Proof — protocol stage 1
+# Worker Identity — Coordinator enrollment
 
 ## Status
 
-This is an isolated Ed25519 proof-of-possession primitive. It is not yet
-connected to the Coordinator, Worker Agent, or Mesh transport. Existing
-bearer-token authentication and worker polling remain unchanged.
+The Ed25519 proof-of-possession primitive is now connected to an opt-in
+Coordinator enrollment flow and the Worker Agent. Existing workers remain
+compatible when `OPENRAG_WORKER_IDENTITY_KEY_FILE` is not configured.
 
-## Purpose
+## Enrollment flow
 
-A worker identity proof lets a worker demonstrate possession of a persistent
-Ed25519 private key while answering a fresh Coordinator-generated challenge.
-The signed payload binds the proof to:
+1. The worker authenticates with its existing unique per-worker bearer token.
+2. It submits its stable worker ID and Ed25519 public key to
+   `POST /api/worker/identity/challenge`.
+3. The Coordinator validates the key, checks the existing pinned fingerprint,
+   applies a per-worker challenge rate limit, and issues a random 32-byte
+   challenge with a 60-second expiry.
+4. The worker signs the challenge, worker ID, timestamp, and null transport
+   peer ID using its local private key.
+5. The worker submits the proof to `POST /api/worker/identity/verify`.
+6. The Coordinator consumes the challenge before asynchronous persistence,
+   verifies the proof, and atomically stores the public key and fingerprint.
 
-- the registered worker ID;
-- the one-time 32-byte challenge;
-- an optional transport peer ID;
-- the proof timestamp;
-- the fingerprint of the corresponding public key.
+A challenge can be used only once. An enrolled worker cannot silently replace
+its key; a different key receives HTTP 409 and requires a future explicit
+rotation procedure.
 
-This is the building block needed to bind a future P2P transport peer to an
-authenticated OpenRAG worker identity. A peer ID by itself is not trusted.
+## Configuration
+
+On the Coordinator, configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable
+worker IDs to unique secrets of at least 32 characters. Identity enrollment is
+rejected unless the worker has its own entry in this map. The shared
+`OPENRAG_WORKER_TOKEN` fallback is intentionally insufficient for enrollment.
+
+Set `OPENRAG_WORKER_IDENTITIES_FILE` to a persistent private file location.
+The default is `./data/worker-identities.json`; the file is written with
+owner-only permissions and atomically replaced.
+
+On the worker, set `OPENRAG_WORKER_ID` to a stable ID,
+`OPENRAG_WORKER_TOKEN` to that ID's unique secret, and
+`OPENRAG_WORKER_IDENTITY_KEY_FILE` to a persistent path. The Worker Agent
+creates an Ed25519 private key on first startup and reuses it on subsequent
+starts. In the supplied Docker Compose deployment, a named volume persists
+this key at `/var/lib/openrag`. Back up the key securely; losing it requires
+an administrator-approved future rotation process.
 
 ## API
 
-lib/worker-identity.js exports:
+- `POST /api/worker/identity/challenge` — authenticated worker submits
+  `{ workerId, publicKey }`; returns `{ challengeId, challenge, expiresAt }`.
+- `POST /api/worker/identity/verify` — authenticated worker submits
+  `{ workerId, challengeId, proof }`; returns the pinned fingerprint and
+  registration timestamps.
 
-- generateWorkerIdentityKeyPair() — create an Ed25519 key pair in PEM format.
-- createWorkerIdentityChallenge() — create a cryptographically random 32-byte nonce.
-- createWorkerIdentityProof(...) — sign a challenge and worker/peer identity.
-- verifyWorkerIdentityProof(...) — validate the signature, challenge, worker ID,
-  optional peer ID, key fingerprint, and proof age.
-- publicKeyFingerprint(...) — derive a stable SHA-256 fingerprint from the SPKI
-  public key.
-
-## Coordinator integration requirements
-
-A production enrollment endpoint must:
-
-1. Authenticate the initial enrollment with the existing worker credential.
-2. Issue a unique challenge with a short expiry and bind it to the authenticated
-   worker ID and submitted public key.
-3. Atomically consume the challenge on successful verification; reject reuse.
-4. Persist the public key and fingerprint, and reject silent key replacement.
-5. Require an explicit administrative rotation/revocation path.
-6. When a peer transport is introduced, issue a fresh challenge that includes
-   the peer ID and verify the proof before trusting that peer-to-worker mapping.
-
-The challenge store must be bounded, rate-limited, expiry-cleaned, and safe
-against concurrent replay. The current library does not implement those server
-responsibilities.
+The Coordinator limits each worker to five challenge requests per minute and
+bounds pending challenges to 10,000. Expired challenges are pruned when a new
+challenge is requested. Challenge state is intentionally in memory; after a
+Coordinator restart, workers simply request a fresh challenge.
 
 ## Security boundaries
 
-Proof of possession establishes that the claimant controls the private key.
-It does not prove that the machine is uncompromised, that a peer ID is globally
-unique, or that the worker is honest. Hardware-backed keys, attestation,
-Sybil resistance, key rotation/revocation, and real transport challenge-response
-remain future work.
+This proves possession of the enrolled private key and pins the public key to
+a worker ID. It does not yet change task-claim authorization or completion
+authorization: existing per-worker bearer tokens remain required and remain
+the authority for those endpoints. It does not bind a WebRTC/PeerJS peer ID
+yet, and a software key does not prove hardware identity or machine integrity.
+
+Key rotation/revocation, hardware-backed keys, Sybil resistance, transactional
+multi-coordinator challenge storage, and live peer transport challenge-response
+remain future work. Do not describe this as production P2P identity or
+trustless compute.
