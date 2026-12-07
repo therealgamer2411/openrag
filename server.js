@@ -14,6 +14,7 @@ const { WorkerIdentityStore } = require('./lib/worker-identity-store');
 const {
   createWorkerIdentityChallenge, publicKeyFingerprint, verifyWorkerIdentityProof
 } = require('./lib/worker-identity');
+const { verifyWorkerRequestAuth } = require('./lib/worker-request-auth');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -331,12 +332,23 @@ function createApplication(options = {}) {
       next();
     };
   }
-  function requireWorker(req, res, next) {
+  async function requireWorker(req, res, next) {
     const workerId = cleanText(req.body && req.body.workerId, 80);
     const workerTokenMap = getWorkerTokenMap();
     const expectedToken = workerTokenMap ? workerTokenMap[workerId] : getRoleTokens().worker;
     if (!safeEqual(bearer(req), expectedToken)) return res.status(401).json({ error: 'Unauthorized' });
-    next();
+    const identity = identityStore.get(workerId);
+    if (!identity) return next();
+    const proof = verifyWorkerRequestAuth({
+      headers: req.headers, publicKey: identity.publicKey,
+      workerId, method: req.method, path: req.path, body: req.body
+    });
+    if (!proof.ok) return res.status(401).json({ error: 'A valid signed worker request is required.', reason: proof.reason });
+    try {
+      const consumed = await identityStore.consumeNonce(workerId, proof.nonce);
+      if (!consumed) return res.status(409).json({ error: 'Worker request nonce was already used.' });
+      next();
+    } catch (error) { next(error); }
   }
 
   function emitEvent(type, severity, payload = {}) {
