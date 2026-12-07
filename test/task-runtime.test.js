@@ -120,8 +120,8 @@ test('task retry budget terminates after three failed worker attempts', async t 
 
 test('a failed disk write does not poison later persistence attempts', async t => {
   const file = tempState(t);
-  fs.mkdirSync(file);
   const store = new TaskStore(file);
+  fs.mkdirSync(file);
   await assert.rejects(store.create({ runtime: 'javascript', code: 'console.log("first")' }));
   fs.rmSync(file, { recursive: true, force: true });
   const second = await store.create({ runtime: 'javascript', code: 'console.log("second")' });
