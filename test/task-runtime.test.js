@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { verifyTaskManifest } = require('../lib/task-manifest');
 const { TaskStore } = require('../lib/task-store');
 const { buildDockerArgs } = require('../lib/docker-executor');
 const { createApplication } = require('../server');
@@ -12,6 +14,14 @@ function tempState(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openrag-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return path.join(dir, 'state.json');
+}
+
+function configureSigningKey(stateFile) {
+  const pair = crypto.generateKeyPairSync('ed25519');
+  const keyPath = path.join(path.dirname(stateFile), 'manifest-private.pem');
+  fs.writeFileSync(keyPath, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  process.env.OPENRAG_MANIFEST_PRIVATE_KEY_FILE = keyPath;
+  return pair.publicKey;
 }
 
 test('task results require matching output from a second worker before completion', async t => {
@@ -61,6 +71,7 @@ test('Docker command denies network and constrains container resources', () => {
 
 test('HTTP API requires two distinct worker credentials to verify a result', async t => {
   const stateFile = tempState(t);
+  const manifestPublicKey = configureSigningKey(stateFile);
   process.env.OPENRAG_STATE_FILE = stateFile;
   process.env.OPENRAG_GUEST_TOKEN = 'g'.repeat(48);
   process.env.OPENRAG_WORKER_TOKEN = 's'.repeat(48);
@@ -105,7 +116,9 @@ test('HTTP API requires two distinct worker credentials to verify a result', asy
     body: JSON.stringify({ workerId })
   });
   const firstClaimResponse = await claim('test-worker-a', deviceTokenA);
-  const firstClaim = (await firstClaimResponse.json()).task;
+  const firstClaimPayload = await firstClaimResponse.json();
+  const firstClaim = firstClaimPayload.task;
+  assert.equal(verifyTaskManifest(firstClaim, firstClaimPayload.manifest, manifestPublicKey), true);
   assert.equal(firstClaim.id, created.id);
   assert.equal(firstClaim.phase, 'execute');
   const firstCompletion = await fetch(base + '/api/worker/complete', {
@@ -118,7 +131,9 @@ test('HTTP API requires two distinct worker credentials to verify a result', asy
   const sameWorkerClaim = await claim('test-worker-a', deviceTokenA);
   assert.equal((await sameWorkerClaim.json()).task, null);
   const secondClaimResponse = await claim('test-worker-b', deviceTokenB);
-  const secondClaim = (await secondClaimResponse.json()).task;
+  const secondClaimPayload = await secondClaimResponse.json();
+  const secondClaim = secondClaimPayload.task;
+  assert.equal(verifyTaskManifest(secondClaim, secondClaimPayload.manifest, manifestPublicKey), true);
   assert.equal(secondClaim.id, created.id);
   assert.equal(secondClaim.phase, 'verify');
   const secondCompletion = await fetch(base + '/api/worker/complete', {
