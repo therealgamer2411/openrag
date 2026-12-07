@@ -7,6 +7,7 @@ const { verifyTaskManifest } = require('../lib/task-manifest');
 const {
   createWorkerIdentityProof, publicKeyFingerprint
 } = require('../lib/worker-identity');
+const { createWorkerRequestAuth } = require('../lib/worker-request-auth');
 
 const COORDINATOR_URL = process.env.OPENRAG_COORDINATOR_URL;
 const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
@@ -27,11 +28,18 @@ if (base.protocol !== 'https:' && base.hostname !== 'localhost' && base.hostname
 }
 let stopping = false;
 let heartbeatTimer = null;
+let workerIdentityPrivateKey = null;
 async function api(path, body) {
+  const requestBody = body || {};
+  const headers = { authorization: 'Bearer ' + WORKER_TOKEN, 'content-type': 'application/json' };
+  if (workerIdentityPrivateKey) Object.assign(headers, createWorkerRequestAuth({
+    privateKey: workerIdentityPrivateKey, workerId: WORKER_ID,
+    method: 'POST', path, body: requestBody
+  }));
   const response = await fetch(new URL(path, base), {
     method: 'POST',
-    headers: { authorization: 'Bearer ' + WORKER_TOKEN, 'content-type': 'application/json' },
-    body: JSON.stringify(body || {}),
+    headers,
+    body: JSON.stringify(requestBody),
     signal: AbortSignal.timeout(20_000)
   });
   const data = await response.json().catch(() => ({}));
@@ -66,6 +74,7 @@ function loadOrCreateIdentityPrivateKey() {
 async function enrollWorkerIdentity() {
   const privateKey = loadOrCreateIdentityPrivateKey();
   if (!privateKey) return;
+  workerIdentityPrivateKey = privateKey;
   const publicKey = crypto.createPublicKey(privateKey);
   const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' });
   const challenge = await api('/api/worker/identity/challenge', {
