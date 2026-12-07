@@ -51,7 +51,7 @@ function safeEqual(a, b) {
 }
 function validObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function cleanText(value, max = 80) {
-  return typeof value === 'string' ? value.replace(/[<>\\u0000-\\u001f]/g, '').trim().slice(0, max) : '';
+  return typeof value === 'string' ? value.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max) : '';
 }
 function clampNumber(value, min, max, fallback = 0) {
   const n = Number(value);
