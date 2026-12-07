@@ -1,11 +1,19 @@
 'use strict';
 const os = require('node:os');
+const fs = require('node:fs');
 const crypto = require('node:crypto');
 const { executeInDocker } = require('../lib/docker-executor');
+const { verifyTaskManifest } = require('../lib/task-manifest');
 
 const COORDINATOR_URL = process.env.OPENRAG_COORDINATOR_URL;
 const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
 const WORKER_ID = process.env.OPENRAG_WORKER_ID || os.hostname() + '-' + crypto.randomBytes(4).toString('hex');
+const MANIFEST_PUBLIC_KEY_FILE = process.env.OPENRAG_MANIFEST_PUBLIC_KEY_FILE;
+if (!MANIFEST_PUBLIC_KEY_FILE) throw new Error('Set OPENRAG_MANIFEST_PUBLIC_KEY_FILE to the coordinator Ed25519 public key.');
+let MANIFEST_PUBLIC_KEY;
+try { MANIFEST_PUBLIC_KEY = crypto.createPublicKey(fs.readFileSync(MANIFEST_PUBLIC_KEY_FILE, 'utf8')); }
+catch (error) { throw new Error('Cannot load task-manifest public key: ' + error.message); }
+if (MANIFEST_PUBLIC_KEY.asymmetricKeyType !== 'ed25519') throw new Error('Task-manifest verification key must be Ed25519.');
 const POLL_MS = Math.max(500, Math.min(Number(process.env.OPENRAG_POLL_MS || 1500), 15000));
 if (!COORDINATOR_URL || !WORKER_TOKEN || WORKER_TOKEN.length < 32) {
   throw new Error("Set OPENRAG_COORDINATOR_URL and the coordinator OPENRAG_WORKER_TOKEN (32+ characters).");
@@ -41,7 +49,12 @@ async function main() {
       const claim = await api('/api/worker/claim', { workerId: WORKER_ID });
       if (!claim.task) { await new Promise(r => setTimeout(r, POLL_MS)); continue; }
       const task = claim.task;
-      console.log('[OpenRAG worker] claimed ' + task.id + ' (' + task.runtime + ')');
+      if (!verifyTaskManifest(task, claim.manifest, MANIFEST_PUBLIC_KEY)) {
+        await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: 'Task manifest signature or payload verification failed' });
+        console.error('[OpenRAG worker] rejected invalid task manifest for ' + task.id);
+        continue;
+      }
+      console.log('[OpenRAG worker] claimed ' + task.id + ' (' + task.runtime + ', ' + task.phase + ')');
       let result;
       try {
         result = await executeInDocker({ runtime: task.runtime, code: task.code, timeoutMs: task.timeoutMs });
@@ -51,8 +64,12 @@ async function main() {
         continue;
       }
       if (result.ok) {
-        await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
-        console.log('[OpenRAG worker] completed ' + task.id);
+        const completion = await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
+        if (completion.task.status === 'completed') {
+          console.log('[OpenRAG worker] result independently verified for ' + task.id);
+        } else {
+          console.log('[OpenRAG worker] result submitted; awaiting an independent worker for ' + task.id);
+        }
       } else {
         await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: result.stderr || 'Execution failed', retryable: result.exitCode !== null });
         console.warn('[OpenRAG worker] failed ' + task.id);

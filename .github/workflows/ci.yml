@@ -36,7 +36,9 @@ jobs:
           node --check server.js
           node --check worker/agent.js
           node --check lib/task-store.js
+          node --check lib/task-manifest.js
           node --check lib/docker-executor.js
+          node --check scripts/generate-manifest-keys.js
       - run: npm test
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high

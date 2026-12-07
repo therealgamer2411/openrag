@@ -1,6 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
 const { once } = require('node:events');
 const { io: clientIo } = require('socket.io-client');
 const { createApplication, safeEqual, cleanText, clampNumber, makePublicMetrics } = require('../server');
@@ -40,10 +44,15 @@ test('Socket.IO rejects invalid role tokens and rejects workload execution in sa
   process.env.OPENRAG_WORKER_TOKEN = 'w'.repeat(48);
   process.env.OPENRAG_DEVELOPER_TOKEN = 'd'.repeat(48);
   process.env.ALLOWED_ORIGINS = 'http://localhost';
+  const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'openrag-security-'));
+  const pair = crypto.generateKeyPairSync('ed25519');
+  process.env.OPENRAG_MANIFEST_PRIVATE_KEY_FILE = path.join(keyDir, 'manifest-private.pem');
+  fs.writeFileSync(process.env.OPENRAG_MANIFEST_PRIVATE_KEY_FILE, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   const runtime = createApplication();
   await new Promise(resolve => runtime.server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     await runtime.close();
+    fs.rmSync(keyDir, { recursive: true, force: true });
   });
   const address = runtime.server.address();
   const url = 'http://127.0.0.1:' + address.port;

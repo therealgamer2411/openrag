@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "worker": "node worker/agent.js",
+    "keys:generate": "node scripts/generate-manifest-keys.js",
     "test": "node --test"
   },
   "keywords": [
