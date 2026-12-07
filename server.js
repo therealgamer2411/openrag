@@ -94,7 +94,11 @@ function createApplication(options = {}) {
   const ALLOWED_ORIGINS = getAllowedOrigins();
   const app = express();
   const server = http.createServer(app);
-  const store = options.store || new TaskStore(process.env.OPENRAG_STATE_FILE || path.join(__dirname, 'data', 'openrag-state.json'), { maxTasks: MAX_TASKS });
+  const store = options.store || new TaskStore(process.env.OPENRAG_STATE_FILE || path.join(__dirname, 'data', 'openrag-state.json'), {
+    maxTasks: MAX_TASKS,
+    verificationQuorum: 2,
+    verificationMaxAttempts: 3
+  });
   const serverCors = (origin, callback) => {
     if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     return callback(new Error('Origin not allowed'));
@@ -128,7 +132,11 @@ function createApplication(options = {}) {
     if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
     next();
   });
-  app.get('/health', (_req, res) => res.status(200).json({ status: 'ok', execution: 'docker-worker', queue: store.count('queued') }));
+  app.get('/health', (_req, res) => res.status(200).json({
+    status: 'ok', execution: 'docker-worker',
+    queue: store.count('queued'), verifying: store.count('verifying'),
+    running: store.count('running'), verificationFailed: store.count('verification_failed')
+  }));
   app.get('/api/jobs', requireRole('developer'), (_req, res) => res.json({ jobs: store.list(100) }));
   app.post('/api/jobs', requireRole('developer'), apiJobRateLimit, async (req, res, next) => {
     try {
@@ -189,12 +197,11 @@ function createApplication(options = {}) {
       if (!workerAgents.has(workerId)) return res.status(403).json({ error: 'Worker is not registered' });
       const stdout = typeof body.result.stdout === 'string' ? body.result.stdout.slice(0, 32768) : '';
       const stderr = typeof body.result.stderr === 'string' ? body.result.stderr.slice(0, 32768) : '';
-      const result = { stdout, stderr, exitCode: clampNumber(body.result.exitCode, 0, 255, 0),
-        digest: crypto.createHash('sha256').update(stdout).digest('hex'), completedAt: new Date().toISOString() };
+      const result = { stdout, stderr, exitCode: clampNumber(body.result.exitCode, 0, 255, 0) };
       const task = await store.finish(taskId, workerId, result);
-      if (!task) return res.status(409).json({ error: 'Task lease is invalid, expired, or already completed' });
+      if (!task) return res.status(409).json({ error: 'Task lease is invalid, expired, already submitted by this worker, or already completed' });
       const agent = workerAgents.get(workerId); if (agent) { agent.busy = false; agent.busyUntil = null; }
-      assignedJobs += 1;
+      if (task.status === 'completed') assignedJobs += 1;
       res.json({ task });
     } catch (error) { next(error); }
   });
