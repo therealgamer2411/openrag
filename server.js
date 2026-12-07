@@ -16,7 +16,7 @@ const MAX_NODES = Number(process.env.MAX_NODES || 500);
 const MAX_JOBS_PER_MINUTE = Number(process.env.MAX_JOBS_PER_MINUTE || 10);
 const MAX_CONNECTIONS_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP || 8);
 const HEARTBEAT_TIMEOUT_MS = 60_000;
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean);
+function getAllowedOrigins() { return (process.env.ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean); }
 function getRoleTokens() {
   return {
     guest: process.env.OPENRAG_GUEST_TOKEN,
@@ -28,6 +28,7 @@ const RUNTIMES = new Set(['javascript', 'python']);
 
 function validateConfiguration() {
   const ROLE_TOKENS = getRoleTokens();
+  const ALLOWED_ORIGINS = getAllowedOrigins();
   const missing = Object.entries(ROLE_TOKENS).filter(([, value]) => !value || value.length < 32 || value === 'SET_ME').map(([key]) => key);
   if (missing.length) throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', '));
   if (new Set(Object.values(ROLE_TOKENS)).size !== Object.keys(ROLE_TOKENS).length) throw new Error('Each role must use a different token.');
@@ -72,6 +73,7 @@ function bearer(req) {
 
 function createApplication(options = {}) {
   validateConfiguration();
+  const ALLOWED_ORIGINS = getAllowedOrigins();
   const app = express();
   const server = http.createServer(app);
   const store = options.store || new TaskStore(process.env.OPENRAG_STATE_FILE || path.join(__dirname, 'data', 'openrag-state.json'));
