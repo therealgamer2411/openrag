@@ -126,6 +126,7 @@ function createApplication(options = {}) {
   app.post('/api/worker/heartbeat', requireRole('worker'), (req, res) => {
     const workerId = cleanText(req.body && req.body.workerId, 80);
     if (!workerId) return res.status(400).json({ error: 'workerId is required' });
+    if (!workerAgents.has(workerId) && workerAgents.size >= MAX_NODES) return res.status(429).json({ error: 'Worker capacity reached' });
     const id = 'agent-' + crypto.createHash('sha256').update(workerId).digest('hex').slice(0, 16);
     const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false };
     prior.cpuUsage = clampNumber(req.body.cpuUsage, 0, 100, prior.cpuUsage || 0);
@@ -138,7 +139,10 @@ function createApplication(options = {}) {
     try {
       const workerId = cleanText(req.body && req.body.workerId, 80);
       if (!workerId) return res.status(400).json({ error: 'workerId is required' });
-      const agent = workerAgents.get(workerId); if (agent) agent.lastSeen = Date.now();
+      const agent = workerAgents.get(workerId);
+      if (!agent || Date.now() - agent.lastSeen > HEARTBEAT_TIMEOUT_MS) return res.status(403).json({ error: 'Worker must register with a recent heartbeat before claiming tasks' });
+      if (agent.busy) return res.status(409).json({ error: 'Worker already holds an active task lease' });
+      agent.lastSeen = Date.now();
       const task = await store.claim(workerId);
       if (agent) agent.busy = Boolean(task);
       res.json({ task });
@@ -148,7 +152,8 @@ function createApplication(options = {}) {
     try {
       const body = req.body || {};
       const workerId = cleanText(body.workerId, 80), taskId = cleanText(body.taskId, 80);
-      if (!workerId || !taskId || !validObject(body.result)) return res.status(400).json({ error: 'Invalid completion payload' });
+      if (!workerId || !taskId || !validObject(body.result) || Number(body.result.exitCode) !== 0) return res.status(400).json({ error: 'Invalid completion payload; successful exitCode 0 is required' });
+      if (!workerAgents.has(workerId)) return res.status(403).json({ error: 'Worker is not registered' });
       const stdout = typeof body.result.stdout === 'string' ? body.result.stdout.slice(0, 32768) : '';
       const stderr = typeof body.result.stderr === 'string' ? body.result.stderr.slice(0, 32768) : '';
       const result = { stdout, stderr, exitCode: clampNumber(body.result.exitCode, 0, 255, 0),
@@ -163,7 +168,9 @@ function createApplication(options = {}) {
   app.post('/api/worker/fail', requireRole('worker'), async (req, res, next) => {
     try {
       const body = req.body || {};
-      const task = await store.fail(cleanText(body.taskId, 80), cleanText(body.workerId, 80), cleanText(body.error, 2000));
+      const workerId = cleanText(body.workerId, 80);
+      if (!workerAgents.has(workerId)) return res.status(403).json({ error: 'Worker is not registered' });
+      const task = await store.fail(cleanText(body.taskId, 80), workerId, cleanText(body.error, 2000));
       if (!task) return res.status(409).json({ error: 'Task lease is invalid or expired' });
       const agent = workerAgents.get(cleanText(req.body && req.body.workerId, 80)); if (agent) agent.busy = false;
       res.json({ task });
