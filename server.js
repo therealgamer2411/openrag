@@ -17,14 +17,17 @@ const MAX_JOBS_PER_MINUTE = Number(process.env.MAX_JOBS_PER_MINUTE || 10);
 const MAX_CONNECTIONS_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP || 8);
 const HEARTBEAT_TIMEOUT_MS = 60_000;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean);
-const ROLE_TOKENS = {
-  guest: process.env.OPENRAG_GUEST_TOKEN,
-  worker: process.env.OPENRAG_WORKER_TOKEN,
-  developer: process.env.OPENRAG_DEVELOPER_TOKEN
-};
+function getRoleTokens() {
+  return {
+    guest: process.env.OPENRAG_GUEST_TOKEN,
+    worker: process.env.OPENRAG_WORKER_TOKEN,
+    developer: process.env.OPENRAG_DEVELOPER_TOKEN
+  };
+}
 const RUNTIMES = new Set(['javascript', 'python']);
 
 function validateConfiguration() {
+  const ROLE_TOKENS = getRoleTokens();
   const missing = Object.entries(ROLE_TOKENS).filter(([, value]) => !value || value.length < 32 || value === 'SET_ME').map(([key]) => key);
   if (missing.length) throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', '));
   if (new Set(Object.values(ROLE_TOKENS)).size !== Object.keys(ROLE_TOKENS).length) throw new Error('Each role must use a different token.');
@@ -144,7 +147,7 @@ function createApplication(options = {}) {
   });
   function requireRole(role) {
     return (req, res, next) => {
-      if (!safeEqual(bearer(req), ROLE_TOKENS[role])) return res.status(401).json({ error: 'Unauthorized' });
+      if (!safeEqual(bearer(req), getRoleTokens()[role])) return res.status(401).json({ error: 'Unauthorized' });
       next();
     };
   }
@@ -167,7 +170,8 @@ function createApplication(options = {}) {
   }
   io.use((socket, next) => {
     const auth = socket.handshake.auth || {}, role = auth.role;
-    if (!Object.hasOwn(ROLE_TOKENS, role) || !safeEqual(auth.token, ROLE_TOKENS[role])) return next(new Error('Unauthorized: valid role token required'));
+    const tokens = getRoleTokens();
+    if (!Object.hasOwn(tokens, role) || !safeEqual(auth.token, tokens[role])) return next(new Error('Unauthorized: valid role token required'));
     const remoteAddress = socket.handshake.address || 'unknown', count = connectionCounts.get(remoteAddress) || 0;
     if (count >= MAX_CONNECTIONS_PER_IP) return next(new Error('Connection limit reached'));
     connectionCounts.set(remoteAddress, count + 1);
