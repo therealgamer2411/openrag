@@ -58,4 +58,4 @@ async function main() {
 }
 process.on('SIGINT', () => { stopping = true; clearInterval(heartbeatTimer); });
 process.on('SIGTERM', () => { stopping = true; clearInterval(heartbeatTimer); });
-main().catch(error => { console.error(error); process.exitCode = 1; });
+main().catch(error => { clearInterval(heartbeatTimer); console.error(error); process.exitCode = 1; });
