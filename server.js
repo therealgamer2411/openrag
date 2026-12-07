@@ -28,6 +28,9 @@ function validateConfiguration() {
     throw new Error('Missing role tokens (minimum 32 characters): ' + missing.join(', ') +
       '. Configure OPENRAG_GUEST_TOKEN, OPENRAG_WORKER_TOKEN and OPENRAG_DEVELOPER_TOKEN.');
   }
+  if (new Set(Object.values(ROLE_TOKENS)).size !== Object.keys(ROLE_TOKENS).length) {
+    throw new Error('Each role must use a different token.');
+  }
   if (!ALLOWED_ORIGINS.length || ALLOWED_ORIGINS.includes('*')) throw new Error('ALLOWED_ORIGINS must contain exact HTTP(S) origins; wildcard and empty values are not allowed');
   for (const origin of ALLOWED_ORIGINS) {
     let parsed;
