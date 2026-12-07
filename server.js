@@ -11,6 +11,7 @@ const { Server } = require('socket.io');
 const { TaskStore } = require('./lib/task-store');
 const { signTaskManifest } = require('./lib/task-manifest');
 const { WorkerIdentityStore } = require('./lib/worker-identity-store');
+const { WorkerCapabilityStore, normalizeWorkerCapabilities } = require('./lib/worker-capability-store');
 const {
   createWorkerIdentityChallenge, publicKeyFingerprint, verifyWorkerIdentityProof
 } = require('./lib/worker-identity');
@@ -118,6 +119,9 @@ function createApplication(options = {}) {
   const identityStore = options.identityStore || new WorkerIdentityStore(
     process.env.OPENRAG_WORKER_IDENTITIES_FILE || path.join(__dirname, 'data', 'worker-identities.json')
   );
+  const capabilityStore = options.capabilityStore || new WorkerCapabilityStore(
+    process.env.OPENRAG_WORKER_CAPABILITIES_FILE || path.join(__dirname, 'data', 'worker-capabilities.json')
+  );
   const identityChallenges = new Map();
   const identityChallengeWindows = new Map();
   const IDENTITY_CHALLENGE_TTL_MS = 60_000;
@@ -161,6 +165,9 @@ function createApplication(options = {}) {
     running: store.count('running'), verificationFailed: store.count('verification_failed')
   }));
   app.get('/api/jobs', requireRole('developer'), (_req, res) => res.json({ jobs: store.list(100) }));
+  app.get('/api/workers/capabilities', requireRole('developer'), (_req, res) => {
+    res.json({ workers: capabilityStore.list() });
+  });
   app.post('/api/jobs', requireRole('developer'), apiJobRateLimit, async (req, res, next) => {
     try {
       const body = req.body;
@@ -257,18 +264,36 @@ function createApplication(options = {}) {
       next(error);
     }
   });
-  app.post('/api/worker/heartbeat', requireWorker, (req, res) => {
-    const workerId = cleanText(req.body && req.body.workerId, 80);
-    if (!workerId) return res.status(400).json({ error: 'workerId is required' });
-    if (!workerAgents.has(workerId) && workerAgents.size >= MAX_NODES) return res.status(429).json({ error: 'Worker capacity reached' });
-    const id = 'agent-' + crypto.createHash('sha256').update(workerId).digest('hex').slice(0, 16);
-    const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false, busyUntil: null };
-    if (prior.busy && prior.busyUntil && Date.now() >= prior.busyUntil) { prior.busy = false; prior.busyUntil = null; }
-    prior.cpuUsage = clampNumber(req.body.cpuUsage, 0, 100, prior.cpuUsage || 0);
-    prior.memoryUsage = clampNumber(req.body.memoryUsage, 0, 100, prior.memoryUsage || 0);
-    prior.lastSeen = Date.now();
-    workerAgents.set(workerId, prior);
-    res.json({ ok: true, nodeId: id });
+  app.post('/api/worker/heartbeat', requireWorker, async (req, res, next) => {
+    try {
+      const workerId = cleanText(req.body && req.body.workerId, 80);
+      if (!workerId) return res.status(400).json({ error: 'workerId is required' });
+      if (!workerAgents.has(workerId) && workerAgents.size >= MAX_NODES) return res.status(429).json({ error: 'Worker capacity reached' });
+      const id = 'agent-' + crypto.createHash('sha256').update(workerId).digest('hex').slice(0, 16);
+      const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false, busyUntil: null };
+      if (prior.busy && prior.busyUntil && Date.now() >= prior.busyUntil) { prior.busy = false; prior.busyUntil = null; }
+      prior.cpuUsage = clampNumber(req.body.cpuUsage, 0, 100, prior.cpuUsage || 0);
+      prior.memoryUsage = clampNumber(req.body.memoryUsage, 0, 100, prior.memoryUsage || 0);
+      prior.lastSeen = Date.now();
+      let capabilityDigest = null;
+      if (req.body.capabilities !== undefined) {
+        const identity = identityStore.get(workerId);
+        const capabilities = normalizeWorkerCapabilities(req.body.capabilities, {
+          identityVerified: Boolean(identity), now: prior.lastSeen
+        });
+        const record = await capabilityStore.register(workerId, capabilities);
+        capabilityDigest = record.capabilities.digest;
+        prior.capabilityDigest = capabilityDigest;
+      } else {
+        const existing = capabilityStore.get(workerId);
+        capabilityDigest = existing ? existing.capabilities.digest : null;
+      }
+      workerAgents.set(workerId, prior);
+      res.json({ ok: true, nodeId: id, capabilityDigest });
+    } catch (error) {
+      if (error instanceof TypeError) return res.status(400).json({ error: error.message });
+      next(error);
+    }
   });
   app.post('/api/worker/claim', requireWorker, async (req, res, next) => {
     try {
