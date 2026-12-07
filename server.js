@@ -15,6 +15,7 @@ const MAX_PAYLOAD_BYTES = 128 * 1024;
 const MAX_NODES = Number(process.env.MAX_NODES || 500);
 const MAX_JOBS_PER_MINUTE = Number(process.env.MAX_JOBS_PER_MINUTE || 10);
 const MAX_CONNECTIONS_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP || 8);
+const MAX_TASKS = Number(process.env.MAX_TASKS || 1000);
 const HEARTBEAT_TIMEOUT_MS = 60_000;
 function getAllowedOrigins() { return (process.env.ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean); }
 function getRoleTokens() {
@@ -41,6 +42,7 @@ function validateConfiguration() {
   if (!Number.isInteger(MAX_NODES) || MAX_NODES < 1 || MAX_NODES > 10000) throw new Error('MAX_NODES must be 1..10000');
   if (!Number.isInteger(MAX_JOBS_PER_MINUTE) || MAX_JOBS_PER_MINUTE < 1 || MAX_JOBS_PER_MINUTE > 600) throw new Error('MAX_JOBS_PER_MINUTE must be 1..600');
   if (!Number.isInteger(MAX_CONNECTIONS_PER_IP) || MAX_CONNECTIONS_PER_IP < 1 || MAX_CONNECTIONS_PER_IP > 100) throw new Error('MAX_CONNECTIONS_PER_IP must be 1..100');
+  if (!Number.isInteger(MAX_TASKS) || MAX_TASKS < 10 || MAX_TASKS > 10000) throw new Error('MAX_TASKS must be 10..10000');
 }
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -76,7 +78,7 @@ function createApplication(options = {}) {
   const ALLOWED_ORIGINS = getAllowedOrigins();
   const app = express();
   const server = http.createServer(app);
-  const store = options.store || new TaskStore(process.env.OPENRAG_STATE_FILE || path.join(__dirname, 'data', 'openrag-state.json'));
+  const store = options.store || new TaskStore(process.env.OPENRAG_STATE_FILE || path.join(__dirname, 'data', 'openrag-state.json'), { maxTasks: MAX_TASKS });
   const serverCors = (origin, callback) => {
     if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     return callback(new Error('Origin not allowed'));
@@ -89,6 +91,15 @@ function createApplication(options = {}) {
   app.disable('x-powered-by');
   app.use(cors({ origin: serverCors, methods: ['GET', 'POST'], optionsSuccessStatus: 204 }));
   app.use(express.json({ limit: MAX_PAYLOAD_BYTES, strict: true }));
+  const nodes = new Map(), workerAgents = new Map(), connectionCounts = new Map(), eventLog = [], rateWindows = new Map(), apiRateWindows = new Map();
+  let assignedJobs = 0;
+  function apiJobRateLimit(req, res, next) {
+    const key = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const recent = (apiRateWindows.get(key) || []).filter(ts => now - ts < 60000);
+    if (recent.length >= MAX_JOBS_PER_MINUTE) return res.status(429).json({ error: 'Job submission rate limit exceeded' });
+    recent.push(now); apiRateWindows.set(key, recent); next();
+  }
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -97,7 +108,7 @@ function createApplication(options = {}) {
   });
   app.get('/health', (_req, res) => res.status(200).json({ status: 'ok', execution: 'docker-worker', queue: store.list(5000).filter(t => t.status === 'queued').length }));
   app.get('/api/jobs', requireRole('developer'), (_req, res) => res.json({ jobs: store.list(100) }));
-  app.post('/api/jobs', requireRole('developer'), async (req, res, next) => {
+  app.post('/api/jobs', requireRole('developer'), apiJobRateLimit, async (req, res, next) => {
     try {
       const body = req.body;
       if (!validObject(body) || !RUNTIMES.has(body.runtime) || typeof body.code !== 'string' || !body.code.trim() || Buffer.byteLength(body.code, 'utf8') > 64 * 1024) {
@@ -112,11 +123,24 @@ function createApplication(options = {}) {
     if (!task) return res.status(404).json({ error: 'Task not found' });
     res.json({ task });
   });
+  app.post('/api/worker/heartbeat', requireRole('worker'), (req, res) => {
+    const workerId = cleanText(req.body && req.body.workerId, 80);
+    if (!workerId) return res.status(400).json({ error: 'workerId is required' });
+    const id = 'agent-' + crypto.createHash('sha256').update(workerId).digest('hex').slice(0, 16);
+    const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false };
+    prior.cpuUsage = clampNumber(req.body.cpuUsage, 0, 100, prior.cpuUsage || 0);
+    prior.memoryUsage = clampNumber(req.body.memoryUsage, 0, 100, prior.memoryUsage || 0);
+    prior.lastSeen = Date.now();
+    workerAgents.set(workerId, prior);
+    res.json({ ok: true, nodeId: id });
+  });
   app.post('/api/worker/claim', requireRole('worker'), async (req, res, next) => {
     try {
       const workerId = cleanText(req.body && req.body.workerId, 80);
       if (!workerId) return res.status(400).json({ error: 'workerId is required' });
+      const agent = workerAgents.get(workerId); if (agent) agent.lastSeen = Date.now();
       const task = await store.claim(workerId);
+      if (agent) agent.busy = Boolean(task);
       res.json({ task });
     } catch (error) { next(error); }
   });
@@ -131,6 +155,8 @@ function createApplication(options = {}) {
         digest: crypto.createHash('sha256').update(stdout).digest('hex'), completedAt: new Date().toISOString() };
       const task = await store.finish(taskId, workerId, result);
       if (!task) return res.status(409).json({ error: 'Task lease is invalid, expired, or already completed' });
+      const agent = workerAgents.get(workerId); if (agent) agent.busy = false;
+      assignedJobs += 1;
       res.json({ task });
     } catch (error) { next(error); }
   });
@@ -139,6 +165,7 @@ function createApplication(options = {}) {
       const body = req.body || {};
       const task = await store.fail(cleanText(body.taskId, 80), cleanText(body.workerId, 80), cleanText(body.error, 2000));
       if (!task) return res.status(409).json({ error: 'Task lease is invalid or expired' });
+      const agent = workerAgents.get(cleanText(req.body && req.body.workerId, 80)); if (agent) agent.busy = false;
       res.json({ task });
     } catch (error) { next(error); }
   });
@@ -154,8 +181,6 @@ function createApplication(options = {}) {
     };
   }
 
-  const nodes = new Map(), connectionCounts = new Map(), eventLog = [], rateWindows = new Map();
-  let assignedJobs = 0;
   function emitEvent(type, severity, payload = {}) {
     const event = { id: crypto.randomBytes(6).toString('hex'), type, severity, timestamp: new Date().toISOString(), ...payload };
     eventLog.unshift(event); if (eventLog.length > 200) eventLog.length = 200;
@@ -167,8 +192,9 @@ function createApplication(options = {}) {
     fresh.push(now); rateWindows.set(socketId, fresh); return true;
   }
   function sendMetrics(target) {
-    const queued = store.list(5000).filter(t => t.status === 'queued').length;
-    target.emit('DASHBOARD_METRICS', makePublicMetrics(nodes, queued, assignedJobs));
+    const queued = store.list(MAX_TASKS).filter(t => t.status === 'queued').length;
+    const allNodes = new Map([...nodes, ...[...workerAgents].map(([key, value]) => [key, value])]);
+    target.emit('DASHBOARD_METRICS', makePublicMetrics(allNodes, queued, assignedJobs));
   }
   io.use((socket, next) => {
     const auth = socket.handshake.auth || {}, role = auth.role;
@@ -220,6 +246,7 @@ function createApplication(options = {}) {
   });
   const metricsTimer = setInterval(() => {
     const now = Date.now();
+    for (const [workerId, agent] of workerAgents) if (now - agent.lastSeen > HEARTBEAT_TIMEOUT_MS) workerAgents.delete(workerId);
     for (const [socketId, node] of nodes) if (now - node.lastSeen > HEARTBEAT_TIMEOUT_MS) {
       nodes.delete(socketId); io.to(socketId).emit('NODE_EXPIRED'); emitEvent('NODE_EXPIRED', 'WARNING', { nodeId: node.id });
     }
