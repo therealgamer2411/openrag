@@ -42,7 +42,14 @@ async function main() {
       if (!claim.task) { await new Promise(r => setTimeout(r, POLL_MS)); continue; }
       const task = claim.task;
       console.log('[OpenRAG worker] claimed ' + task.id + ' (' + task.runtime + ')');
-      const result = await executeInDocker({ runtime: task.runtime, code: task.code, timeoutMs: task.timeoutMs });
+      let result;
+      try {
+        result = await executeInDocker({ runtime: task.runtime, code: task.code, timeoutMs: task.timeoutMs });
+      } catch (error) {
+        await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: error.message });
+        console.warn('[OpenRAG worker] sandbox launch failed for ' + task.id + ': ' + error.message);
+        continue;
+      }
       if (result.ok) {
         await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
         console.log('[OpenRAG worker] completed ' + task.id);
