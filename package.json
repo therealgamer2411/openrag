@@ -17,7 +17,7 @@
     "openrag",
     "resource-credits"
   ],
-  "author": "Stack Core Systems / Media First",
+  "author": "Mohamed Abdallah and Stack Core Systems / Media First",
   "license": "MIT",
   "type": "commonjs",
   "dependencies": {
