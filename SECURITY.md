@@ -1,24 +1,26 @@
 # Security Policy
 
-## Project status
+## Supported security posture
 
-OpenRAG is experimental software and is not currently recommended for production deployment or for executing untrusted workloads. The current root application has no authentication/authorization layer for its Socket.IO node/job event handlers, permits broad cross-origin access, and executes received JavaScript in the browser using `new Function()` (the Python path uses Pyodide). The JavaScript path is not an isolated sandbox. Treat any coordinator as fully trusted and do not connect to an untrusted coordinator or send sensitive data.
+OpenRAG is experimental software. The current coordinator includes role-token checks, origin allowlisting, basic input bounds, and rate limiting for workload requests. Remote workload execution is disabled: job requests are rejected, browser-side JavaScript/Python execution has been removed, and client-submitted results are not trusted.
+
+The role-token mechanism is a shared-token gate, not a full identity provider. Do not expose the service without TLS, unique strong role tokens, exact allowed origins, and operational monitoring. Do not use this prototype for sensitive workloads, production accounting, or safety-critical tasks.
+
+See [SECURITY_DEPLOYMENT.md](SECURITY_DEPLOYMENT.md) for configuration and remaining limitations.
 
 ## Reporting a vulnerability
 
 Please do not publish exploitable vulnerability details in a public issue.
 
-If GitHub private vulnerability reporting is enabled for this repository, use the repository's **Security** tab to submit a private report. Otherwise, contact the maintainers through a private GitHub communication channel and include:
+If GitHub private vulnerability reporting is enabled, use the repository's **Security** tab to submit a private report. Otherwise, contact the maintainers through a private GitHub communication channel and include:
 
-- A concise description of the issue and its potential impact.
+- A concise description and potential impact.
 - The affected commit, file, component, or version.
 - Reproduction steps or a proof of concept that does not expose real user data.
-- Any suggested mitigation, if known.
+- Suggested mitigation, if known.
 
-Do not include live credentials, private user data, or secrets in the report.
+Never include live credentials, private user data, or secrets in a report.
 
 ## Scope and expectations
 
-Please prioritize issues involving authentication, remote code execution, worker isolation, task/result integrity, credential exposure, denial of service, and privacy.
-
-The maintainers will assess reports in good faith, but no response or remediation timeline is guaranteed.
+Prioritize authentication bypass, remote code execution, worker isolation, task/result integrity, credential exposure, denial of service, cross-origin access, and privacy. The maintainers will assess reports in good faith, but no response or remediation timeline is guaranteed.
