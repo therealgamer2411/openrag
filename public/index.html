@@ -230,7 +230,7 @@
                     </div>
                     <textarea id="job-payload"></textarea>
                 </div>
-                <button id="dev-btn" class="btn-dev" onclick="dispatchJob()"><i data-lucide="send"></i> Dispatch to Federation (Cost: 15 🐚)</button>
+                <button id="dev-btn" class="btn-dev" onclick="dispatchJob()"><i data-lucide="send"></i> Submit Isolated Job</button>
 
                 <div class="pipeline-container" id="pipeline" style="display:none;">
                     <div class="pipe-line"><div class="pipe-progress" id="pipe-prog"></div><div class="pipe-dot" id="pipe-dot"></div></div>
@@ -245,7 +245,7 @@
 
             <div id="result-box" class="card execution-card fade-in" style="display:none;">
                 <div style="grid-column: 1 / -1; font-size:1.3rem; color:var(--primary); font-weight:800; border-bottom:1px solid var(--border); padding-bottom:15px; margin-bottom:10px; display:flex; align-items:center; gap:10px;">
-                    <i data-lucide="check-circle" style="width:28px;height:28px;"></i> EXECUTION SUCCESSFUL
+                    <i data-lucide="check-circle" style="width:28px;height:28px;"></i> <span id="res-title">EXECUTION RESULT</span>
                 </div>
                 <div class="exec-item"><span class="exec-label">Assigned Node ID</span><span class="exec-val val-dev" id="res-node">---</span></div>
                 <div class="exec-item"><span class="exec-label">Compute Time</span><span class="exec-val" id="res-time">--- ms</span></div>
@@ -661,31 +661,66 @@
             if (stepNum === 1) { prog.style.width = '20%'; pText.innerText = "Queued to Scheduler..."; }
             if (stepNum === 2) { prog.style.width = '40%'; pText.innerText = "Scheduler Matching Node..."; }
             if (stepNum === 3) { prog.style.width = '60%'; pText.innerText = "Lease Granted & Node Locked..."; }
-            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Checking safe-mode policy..."; }
-            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "Request rejected: runner unavailable."; }
+            if (stepNum === 4) { prog.style.width = '80%'; pText.innerText = "Executing in isolated worker..."; }
+            if (stepNum === 5) { prog.style.width = '100%'; pText.innerText = "Execution completed."; }
         }
 
-        function dispatchJob() {
-            if (devBudget < 15) { alert("⚠️ Insufficient Cowries (🐚)!"); return; }
-            // Budget is display-only until server-side accounting is implemented.
-
-            document.getElementById('dev-btn').disabled = true;
-            document.getElementById('dev-btn').innerText = 'Processing...';
-            document.getElementById('result-box').style.display = 'none';
+        async function dispatchJob() {
+            const button = document.getElementById('dev-btn');
+            const progress = document.getElementById('progress-text');
+            const resultBox = document.getElementById('result-box');
+            const token = sessionStorage.getItem('openrag-token-developer');
+            if (!token) { alert('Developer token is missing. Reconnect and enter your developer token.'); return; }
+            button.disabled = true;
+            button.innerText = 'Submitting secure job...';
+            resultBox.style.display = 'none';
             document.getElementById('pipeline').style.display = 'flex';
-            document.getElementById('progress-text').style.display = 'block';
-
-            setPipelineProgress(1);
-            socket.emit('JOB_CREATE', { 
-                data: codeEditor.getValue(), 
-                runtime: document.getElementById('job-runtime').value, 
-                priority: parseInt(document.getElementById('job-priority').value), 
-                tags: ["Browser"] 
-            });
-
-            setTimeout(() => setPipelineProgress(2), 600);
-            setTimeout(() => setPipelineProgress(3), 1200);
-            setTimeout(() => setPipelineProgress(4), 1800);
+            progress.style.display = 'block';
+            progress.innerText = 'Submitting task to coordinator...';
+            try {
+                const submitted = await fetch('/api/jobs', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json', 'authorization': 'Bearer ' + token },
+                    body: JSON.stringify({ code: codeEditor.getValue(), runtime: document.getElementById('job-runtime').value, timeoutMs: 10000 })
+                });
+                const payload = await submitted.json();
+                if (!submitted.ok) throw new Error(payload.error || 'Job submission failed');
+                const taskId = payload.task.id;
+                setPipelineProgress(1);
+                button.innerText = 'Waiting for worker...';
+                let task = null;
+                for (let attempt = 0; attempt < 90; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 2000));
+                    const response = await fetch('/api/jobs/' + encodeURIComponent(taskId), {
+                        headers: { 'authorization': 'Bearer ' + token }
+                    });
+                    const state = await response.json();
+                    if (!response.ok) throw new Error(state.error || 'Could not read task status');
+                    task = state.task;
+                    if (task.status === 'running') setPipelineProgress(4);
+                    if (task.status === 'completed' || task.status === 'failed') break;
+                }
+                if (!task || !['completed', 'failed'].includes(task.status)) {
+                    progress.innerText = 'Task is still running. Task ID: ' + taskId;
+                    return;
+                }
+                setPipelineProgress(5);
+                if (task.status === 'failed') throw new Error(task.error || 'All worker attempts failed');
+                document.getElementById('res-title').innerText = 'EXECUTION SUCCESSFUL';
+                document.getElementById('res-node').innerText = task.completedBy || 'worker';
+                document.getElementById('res-time').innerText = Math.max(0, new Date(task.updatedAt) - new Date(task.createdAt)) + ' ms';
+                document.getElementById('res-output').innerText = task.result ? task.result.stdout : '';
+                if (task.result && task.result.stderr) document.getElementById('res-output').innerText += '\\n[stderr]\\n' + task.result.stderr;
+                resultBox.style.display = 'grid';
+                progress.innerText = 'Completed · ' + task.id;
+            } catch (error) {
+                document.getElementById('res-title').innerText = 'EXECUTION FAILED';
+                progress.innerText = 'Failed: ' + error.message;
+                alert(error.message);
+            } finally {
+                button.disabled = false;
+                button.innerText = 'Submit Isolated Job';
+            }
         }
     </script>
 </body>
