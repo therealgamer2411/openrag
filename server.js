@@ -13,6 +13,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 const MAX_NODES = Number(process.env.MAX_NODES || 500);
 const MAX_JOBS_PER_MINUTE = Number(process.env.MAX_JOBS_PER_MINUTE || 10);
+const MAX_CONNECTIONS_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP || 8);
 const HEARTBEAT_TIMEOUT_MS = 60_000;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(v => v.trim()).filter(Boolean);
 const ROLE_TOKENS = {
@@ -29,6 +30,7 @@ function validateConfiguration() {
   }
   if (!Number.isInteger(MAX_NODES) || MAX_NODES < 1 || MAX_NODES > 10000) throw new Error('MAX_NODES must be 1..10000');
   if (!Number.isInteger(MAX_JOBS_PER_MINUTE) || MAX_JOBS_PER_MINUTE < 1 || MAX_JOBS_PER_MINUTE > 600) throw new Error('MAX_JOBS_PER_MINUTE must be 1..600');
+  if (!Number.isInteger(MAX_CONNECTIONS_PER_IP) || MAX_CONNECTIONS_PER_IP < 1 || MAX_CONNECTIONS_PER_IP > 100) throw new Error('MAX_CONNECTIONS_PER_IP must be 1..100');
 }
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -99,7 +101,7 @@ function createApplication() {
   app.use(express.static(path.join(__dirname, 'public'), { dotfiles: 'deny', index: 'index.html' }));
 
   const nodes = new Map();
-  const jobs = new Map();
+  const connectionCounts = new Map();
   const eventLog = [];
   const rateWindows = new Map();
   let assignedJobs = 0;
@@ -132,6 +134,11 @@ function createApplication() {
     if (!Object.hasOwn(ROLE_TOKENS, role) || !safeEqual(auth.token, ROLE_TOKENS[role])) {
       return next(new Error('Unauthorized: valid role token required'));
     }
+    const remoteAddress = socket.handshake.address || 'unknown';
+    const currentConnections = connectionCounts.get(remoteAddress) || 0;
+    if (currentConnections >= MAX_CONNECTIONS_PER_IP) return next(new Error('Connection limit reached'));
+    connectionCounts.set(remoteAddress, currentConnections + 1);
+    socket.data.remoteAddress = remoteAddress;
     socket.data.role = role;
     next();
   });
@@ -184,7 +191,6 @@ function createApplication() {
       }
       // Execution is intentionally disabled until a separately isolated, authenticated runner exists.
       const jobId = 'job-' + crypto.randomBytes(12).toString('hex');
-      jobs.set(jobId, { jobId, developerSocketId: socket.id, status: 'REJECTED_UNSAFE_EXECUTION', createdAt: Date.now() });
       socket.emit('JOB_REJECTED', {
         jobId,
         reason: 'Workload execution is disabled. Browser-side eval/Pyodide execution is not a security boundary. Configure a separately isolated runner before enabling jobs.'
@@ -207,6 +213,12 @@ function createApplication() {
         sendMetrics(io);
       }
       rateWindows.delete(socket.id);
+      const remoteAddress = socket.data.remoteAddress;
+      if (remoteAddress) {
+        const remaining = Math.max(0, (connectionCounts.get(remoteAddress) || 1) - 1);
+        if (remaining) connectionCounts.set(remoteAddress, remaining);
+        else connectionCounts.delete(remoteAddress);
+      }
     });
   });
 
@@ -223,7 +235,7 @@ function createApplication() {
   }, 5000);
   metricsTimer.unref();
 
-  return { app, server, io, nodes, jobs, close: () => new Promise(resolve => {
+  return { app, server, io, nodes, close: () => new Promise(resolve => {
     clearInterval(metricsTimer);
     io.close(() => resolve());
   }) };
