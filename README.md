@@ -8,7 +8,7 @@
 
 - Express + Socket.IO coordinator with guest, browser-telemetry worker, and developer role tokens, plus optional per-worker HTTP bearer credentials for standalone compute agents.
 - Exact-origin allowlisting, payload bounds, connection caps, and developer job-submission rate limits.
-- Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, and recovery of interrupted tasks after coordinator restart.
+- Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, recovery of interrupted tasks after coordinator restart, and coordinator-measured wall-time records for task attempts.
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
 - Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
 - JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
@@ -24,7 +24,7 @@ The worker uses the Docker daemon to start sandbox containers. **Access to the D
 
 Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The optional identity-enrollment endpoints require this unique-token map; the shared development fallback is not accepted for identity enrollment. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. Successful output is not published as completed after one worker response. The coordinator requires matching stdout and exit code from two distinct worker IDs; if the first two disagree, a third distinct worker can establish a 2-of-3 majority. This catches a single faulty or dishonest worker response, but it is not cryptographic proof of correctness: one operator can control multiple worker IDs, and two colluding workers can still agree on a false result. Credentials are static bearer tokens, not hardware-backed identities. Task manifests are signed by the coordinator with Ed25519 and verified by each worker before execution; this protects assignment integrity but does not prove that source code is safe or that a worker executed it honestly. There is no trusted hardware attestation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
 
-The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
+Coordinator-observed attempt wall time is persisted and exposed for transparency, but is not CPU/GPU/RAM measurement and is explicitly non-billable. See [RESOURCE_METERING.md](docs/RESOURCE_METERING.md). The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
 ## Architecture
 
