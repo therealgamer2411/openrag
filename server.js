@@ -96,6 +96,10 @@ function createApplication(options = {}) {
   function apiJobRateLimit(req, res, next) {
     const key = req.ip || req.socket.remoteAddress || 'unknown';
     const now = Date.now();
+    for (const [ip, times] of apiRateWindows) {
+      const valid = times.filter(ts => now - ts < 60000);
+      if (valid.length) apiRateWindows.set(ip, valid); else apiRateWindows.delete(ip);
+    }
     const recent = (apiRateWindows.get(key) || []).filter(ts => now - ts < 60000);
     if (recent.length >= MAX_JOBS_PER_MINUTE) return res.status(429).json({ error: 'Job submission rate limit exceeded' });
     recent.push(now); apiRateWindows.set(key, recent); next();
@@ -104,6 +108,8 @@ function createApplication(options = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
     next();
   });
   app.get('/health', (_req, res) => res.status(200).json({ status: 'ok', execution: 'docker-worker', queue: store.count('queued') }));
