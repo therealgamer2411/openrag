@@ -6,6 +6,10 @@ on:
     paths:
       - 'persistence-lab/**'
       - '.github/workflows/openrag-persistence-e2e.yml'
+  pull_request:
+    paths:
+      - 'persistence-lab/**'
+      - '.github/workflows/openrag-persistence-e2e.yml'
   workflow_dispatch:
 
 permissions:
@@ -28,11 +32,19 @@ jobs:
         run: |
           npm install --no-save @playwright/test
           npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Run browser lifecycle smoke tests
+      - name: Start local persistence lab server
+        run: |
+          python3 -m http.server 4173 --directory persistence-lab > /tmp/openrag-persistence-lab.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/openrag-persistence-lab.log
+          exit 1
+      - name: Run browser lifecycle and mesh persistence tests
         env:
-          OPENRAG_BASE_URL: https://openrag-persistence-lab.vercel.app
-          BROWSER: ${{ matrix.browser }}
-        run: npx playwright test persistence-lab/tests/persistence.spec.js --reporter=line
+          OPENRAG_BASE_URL: http://127.0.0.1:4173
+        run: npx playwright test persistence-lab/tests/persistence.spec.js --browser=${{ matrix.browser }} --reporter=line
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
