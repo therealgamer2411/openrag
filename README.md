@@ -21,7 +21,7 @@
 
 The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
 
-Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. Successful output is not published as completed after one worker response. The coordinator requires matching stdout and exit code from two distinct worker IDs; if the first two disagree, a third distinct worker can establish a 2-of-3 majority. This catches a single faulty or dishonest worker response, but it is not cryptographic proof of correctness: one operator can control multiple worker IDs, and two colluding workers can still agree on a false result. Credentials are static bearer tokens, not hardware-backed identities. There is no signed task manifest, trusted hardware attestation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
+Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. Successful output is not published as completed after one worker response. The coordinator requires matching stdout and exit code from two distinct worker IDs; if the first two disagree, a third distinct worker can establish a 2-of-3 majority. This catches a single faulty or dishonest worker response, but it is not cryptographic proof of correctness: one operator can control multiple worker IDs, and two colluding workers can still agree on a false result. Credentials are static bearer tokens, not hardware-backed identities. Task manifests are signed by the coordinator with Ed25519 and verified by each worker before execution; this protects assignment integrity but does not prove that source code is safe or that a worker executed it honestly. There is no trusted hardware attestation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
 
 The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
@@ -133,13 +133,13 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 
 ## Roadmap
 
-- Automated device enrollment, hardware-backed identity, and signed job manifests.
+- [x] Per-worker static credentials, Ed25519-signed task manifests, and cross-worker 2-of-3 result reproducibility quorum (baseline implementation; not trustless proof).
+- Automated device enrollment, hardware-backed identity, key rotation, Sybil resistance, and abuse detection.
 - PostgreSQL/transactional storage and a distributed queue for multi-coordinator deployments.
-- MicroVM execution backend and signed workload manifests.
-- Stronger result verification, signed task manifests, trusted worker enrollment, and abuse detection.
-- Tenant isolation, quotas, auditable accounting, and operational monitoring.
-- P2P transport and resilient decentralized coordination.
-- Desktop and mobile agents with explicit consent and safe resource limits.
+- MicroVM execution backend, pinned runtime images, and stronger workload isolation.
+- Tenant isolation, quotas, durable auditable accounting, and operational monitoring.
+- Production P2P transport, automatic peer discovery, resilient routing, and decentralized coordination.
+- Desktop and mobile agents with explicit consent, safe resource limits, and authenticated task participation.
 
 ## Contributing and license
 
