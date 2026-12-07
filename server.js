@@ -134,7 +134,8 @@ function createApplication(options = {}) {
     if (!workerId) return res.status(400).json({ error: 'workerId is required' });
     if (!workerAgents.has(workerId) && workerAgents.size >= MAX_NODES) return res.status(429).json({ error: 'Worker capacity reached' });
     const id = 'agent-' + crypto.createHash('sha256').update(workerId).digest('hex').slice(0, 16);
-    const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false };
+    const prior = workerAgents.get(workerId) || { id, country: 'Unknown', trust: 0, busy: false, busyUntil: null };
+    if (prior.busy && prior.busyUntil && Date.now() >= prior.busyUntil) { prior.busy = false; prior.busyUntil = null; }
     prior.cpuUsage = clampNumber(req.body.cpuUsage, 0, 100, prior.cpuUsage || 0);
     prior.memoryUsage = clampNumber(req.body.memoryUsage, 0, 100, prior.memoryUsage || 0);
     prior.lastSeen = Date.now();
@@ -150,7 +151,7 @@ function createApplication(options = {}) {
       if (agent.busy) return res.status(409).json({ error: 'Worker already holds an active task lease' });
       agent.lastSeen = Date.now();
       const task = await store.claim(workerId);
-      if (agent) agent.busy = Boolean(task);
+      if (agent) { agent.busy = Boolean(task); agent.busyUntil = task ? Date.now() + 60_000 : null; }
       res.json({ task });
     } catch (error) { next(error); }
   });
@@ -166,7 +167,7 @@ function createApplication(options = {}) {
         digest: crypto.createHash('sha256').update(stdout).digest('hex'), completedAt: new Date().toISOString() };
       const task = await store.finish(taskId, workerId, result);
       if (!task) return res.status(409).json({ error: 'Task lease is invalid, expired, or already completed' });
-      const agent = workerAgents.get(workerId); if (agent) agent.busy = false;
+      const agent = workerAgents.get(workerId); if (agent) { agent.busy = false; agent.busyUntil = null; }
       assignedJobs += 1;
       res.json({ task });
     } catch (error) { next(error); }
@@ -178,7 +179,7 @@ function createApplication(options = {}) {
       if (!workerAgents.has(workerId)) return res.status(403).json({ error: 'Worker is not registered' });
       const task = await store.fail(cleanText(body.taskId, 80), workerId, cleanText(body.error, 2000));
       if (!task) return res.status(409).json({ error: 'Task lease is invalid or expired' });
-      const agent = workerAgents.get(cleanText(req.body && req.body.workerId, 80)); if (agent) agent.busy = false;
+      const agent = workerAgents.get(workerId); if (agent) { agent.busy = false; agent.busyUntil = null; }
       res.json({ task });
     } catch (error) { next(error); }
   });
