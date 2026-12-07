@@ -1,127 +1,111 @@
 # OpenRAG Grid
 
-**OpenRAG Grid** is an open-source research project exploring distributed computing: coordinating workloads across participating devices and making shared compute resources more accessible.
+**OpenRAG Grid** is an experimental open-source research project exploring distributed computing: coordinating workloads across participating devices and making shared compute resources more accessible.
 
-The project is maintained by **Mohamed Abdallah and Stack Core Systems / Media First**.
+Maintained by **Mohamed Abdallah and Stack Core Systems / Media First**.
 
-> **Project status:** experimental / prototype. OpenRAG is not currently a production-ready, trustless, decentralized compute network. The documentation distinguishes implemented behavior from research experiments and future work.
+> **Status: experimental prototype.** The current release is a coordinator and dashboard prototype, not a production-ready decentralized compute network, trustless marketplace, or P2P mesh.
 
-## What exists today
+## Current implementation
 
-The repository contains two related work areas:
+- Node.js coordinator using Express and Socket.IO.
+- Role-token authentication for guest, worker, and developer connections.
+- Exact-origin allowlisting for browser connections.
+- Worker registration and bounded resource telemetry.
+- In-memory node/event state; state is lost when the process restarts.
+- Dashboard and prototype Cowries display. Cowries are not currency, payment, redeemable value, or a trusted accounting ledger.
+- A safe-mode UI that can connect workers and view coordinator telemetry.
 
-### 1. OpenRAG Grid application
+**Remote workload execution is disabled.** The previous browser-side JavaScript and Pyodide execution path was removed because browser dynamic-code execution and Pyodide are not sufficient isolation boundaries for arbitrary third-party workloads. The coordinator currently rejects job submissions and client-submitted results. Do not interpret the UI or roadmap as proof that workloads can currently be executed.
 
-The current Node.js application provides an experimental coordinator and browser dashboard:
+A future runner must be a separately deployed and authenticated execution service with strong isolation and hard resource limits. A Web Worker or Node.js vm module alone is not sufficient.
 
-- A Node.js server with Socket.IO-based real-time communication.
-- Browser clients can register as nodes and send resource telemetry.
-- The coordinator keeps an in-memory node registry and selects available nodes for queued jobs.
-- Job lifecycle events include creation, assignment, heartbeat, completion, and failure handling.
-- The dashboard includes a browser-based execution path using Pyodide for Python execution.
-- Cowries are represented as prototype in-app credits; they are not a real currency, redeemable asset, or production payment system.
+## Persistence Lab
 
-The current coordinator state is held in process memory. Restarting the server does not provide a durable task ledger or persistent node registry.
+[persistence-lab/](persistence-lab/README.md) is a separate research area investigating browser/device lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. These experiments do not constitute a persistent P2P compute network.
 
-### 2. Persistence Lab
-
-[`persistence-lab/`](persistence-lab/) is a separate research area investigating browser and device lifecycle constraints:
-
-- Page visibility and lifecycle events.
-- Service Worker and Background Sync behavior.
-- Dedicated Worker activity and bounded workload probes.
-- WebRTC peer-witness experiments.
-- Desktop and native-runtime adapter scaffolds.
-
-The lab documents platform limitations explicitly. A Service Worker or browser page is not a permanently running compute process, and mobile operating systems control when background work may execute.
-
-## Architecture at a glance
+## Architecture
 
 ```text
-Browser dashboard / node
+Browser dashboard / worker client
         |
-        | Socket.IO events
+        | role-authenticated Socket.IO
         v
 Node.js coordinator
-        |
-        +--> In-memory node registry
-        |
-        +--> Job queue and node selection
-        |
-        +--> Job lifecycle / status events
+        +--> role token validation
+        +--> origin allowlist
+        +--> in-memory node registry
+        +--> bounded telemetry and event feed
+        +--> workload requests rejected in safe mode
 
-Persistence Lab
-        +--> Browser lifecycle experiments
-        +--> Service Worker / Background Sync probes
+Persistence Lab (separate experiments)
+        +--> browser lifecycle probes
+        +--> service worker / background sync
         +--> WebRTC witness experiment
-        +--> Desktop / native adapter scaffolds
+        +--> desktop / native adapter scaffolds
 ```
-
-This diagram describes the current experimental architecture, not a claim that all components form a production P2P mesh.
 
 ## Run locally
 
-### Requirements
-
-- Node.js compatible with the dependencies in `package.json`.
-- npm.
-
-### Install and start
+Requirements: Node.js 20+ and npm.
 
 ```bash
 git clone https://github.com/therealgamer2411/openrag.git
 cd openrag
-npm install
+npm ci
+cp .env.example .env
+```
+
+Generate three different tokens, each at least 32 characters:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Set the generated values as OPENRAG_GUEST_TOKEN, OPENRAG_WORKER_TOKEN, and OPENRAG_DEVELOPER_TOKEN in .env. Set ALLOWED_ORIGINS to the exact origin(s) that serve the browser UI, for example http://localhost:3000. Do not use *.
+
+Then run:
+
+```bash
+npm test
 npm start
 ```
 
-Then open the local address printed by the server in your browser.
+Open http://localhost:3000. The browser prompts for the token associated with the selected role. For a deployed instance, use HTTPS and set the exact deployed UI origin in ALLOWED_ORIGINS.
 
-The root package currently does not provide a meaningful automated test suite. The existing `npm test` script is a placeholder and should not be treated as a passing validation suite.
+## Security
 
-### Persistence Lab
+See [SECURITY.md](SECURITY.md) and [SECURITY_DEPLOYMENT.md](SECURITY_DEPLOYMENT.md).
 
-The Persistence Lab has its own instructions in [`persistence-lab/README.md`](persistence-lab/README.md). Its browser tests and native/desktop adapter scaffolds have separate prerequisites and limitations.
+Important limitations remain:
 
-## Security and trust boundaries
+- Shared role tokens are a basic access gate, not full user identity, individual accounts, or fine-grained tenant authorization.
+- In-memory state is volatile and not suitable for durable accounting.
+- There is no isolated workload runner, result verification, or production reward ledger.
+- Historical secrets must be rotated at their issuing providers; removing a secret file from the latest commit does not revoke it or remove it from Git history.
+- The security changes have not yet received an independent penetration test or production deployment validation.
 
-OpenRAG is experimental and the current root application has important, known security gaps: the Socket.IO server currently accepts node/job events without an authentication and authorization layer, the server and Socket.IO configuration allow broad cross-origin access, and browser workers execute received JavaScript through `new Function()` or Python through Pyodide. The JavaScript path is not an isolated sandbox. A malicious or compromised coordinator could therefore cause code to run in a connected user's browser context. Do not expose an instance to the public internet, connect to an untrusted coordinator, submit sensitive data, or execute untrusted workloads until these issues are addressed and independently reviewed.
+Do not deploy with placeholder tokens. Keep real .env files out of Git and rotate any credential that has ever been committed.
 
-Before production use, the project needs, at minimum:
+## Tests and CI
 
-- Strong node identity, authentication, authorization, and credential revocation.
-- Transport security and safe origin/CORS policy.
-- Isolation and resource limits for all worker execution.
-- Input validation, abuse prevention, and denial-of-service protections.
-- Durable coordinator state and recovery procedures.
-- Independent result verification and auditable accounting before any rewards are issued.
-- Clear user consent, resource limits, privacy disclosures, and an uninstall/stop path for device agents.
-
-See [SECURITY.md](SECURITY.md) for responsible vulnerability reporting.
+Run npm test for the Node.js built-in test suite. GitHub Actions runs the same test command on pushes and pull requests. These tests are a baseline, not a substitute for integration tests, threat modeling, or an independent security review.
 
 ## Roadmap
 
-The following are development goals, not completed capabilities:
+These are future goals, not completed features:
 
-- More robust node enrollment and identity.
+- Per-device identity, enrollment, token revocation, and finer-grained authorization.
+- Durable coordinator state, recovery, and observability.
+- Authenticated isolated runner service with CPU, memory, time, filesystem, network, and syscall limits.
+- Independent result verification and auditable accounting.
 - Peer-to-peer transport and resilient coordination.
-- Sandboxed execution (including evaluation of WebAssembly-based isolation).
-- Durable task storage, recovery, and observability.
-- Independent result verification.
-- Desktop and mobile node adapters with transparent user controls.
-- A documented, community-driven contribution and governance process.
+- Desktop and mobile agents with explicit consent, resource limits, privacy controls, and reliable stop/uninstall behavior.
 
 ## Contributing
 
-Contributions, bug reports, architecture discussions, and security feedback are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Security issues should be reported privately as described in [SECURITY.md](SECURITY.md).
 
 ## Licensing
 
-Original project code and documentation in this repository are released under the MIT License; see [LICENSE](LICENSE).
-
-Third-party packages, CDN-hosted libraries, icons, and other externally maintained components are **not relicensed by this statement**. They remain subject to their own licenses and notices. Contributors must preserve applicable upstream notices and identify third-party material they introduce.
-
-## Maintainers
-
-- Mohamed Abdallah
-- Stack Core Systems / Media First
+Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies, CDN-hosted libraries, icons, and other externally maintained components retain their own licenses and notices.
