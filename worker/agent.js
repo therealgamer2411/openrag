@@ -8,7 +8,7 @@ const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
 const WORKER_ID = process.env.OPENRAG_WORKER_ID || os.hostname() + '-' + crypto.randomBytes(4).toString('hex');
 const POLL_MS = Math.max(500, Math.min(Number(process.env.OPENRAG_POLL_MS || 1500), 15000));
 if (!COORDINATOR_URL || !WORKER_TOKEN || WORKER_TOKEN.length < 32) {
-  throw new Error('Set OPENRAG_COORDINATOR_URL and a worker-specific OPENRAG_WORKER_TOKEN (32+ characters).');
+  throw new Error('Set OPENRAG_COORDINATOR_URL and the coordinator's OPENRAG_WORKER_TOKEN (32+ characters).');
 }
 const base = new URL(COORDINATOR_URL);
 if (base.protocol !== 'https:' && base.hostname !== 'localhost' && base.hostname !== '127.0.0.1') {
