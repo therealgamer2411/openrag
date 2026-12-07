@@ -125,7 +125,7 @@ The coordinator signs every task lease with Ed25519; workers verify the signatur
 
 ## Persistence Lab
 
-[`persistence-lab/`](persistence-lab/README.md) remains a separate research area exploring browser lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, WebRTC witness experiments, and desktop/native adapter scaffolds. It does not currently provide production P2P transport or background compute.
+[`persistence-lab/`](persistence-lab/README.md) remains a separate research area exploring browser lifecycle constraints, Service Worker and Background Sync behavior, Dedicated Worker probes, and desktop/native adapter scaffolds. Its [`mesh.html` experiment](persistence-lab/mesh.html) adds manual PeerJS/WebRTC multi-hop message relaying with bounded TTL and a local IndexedDB outbox. This is a lab only: it is not integrated into coordinator scheduling, does not provide automatic peer discovery or guaranteed relay, and does not keep a closed browser alive.
 
 ## Tests and validation
 
