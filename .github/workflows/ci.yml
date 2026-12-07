@@ -17,9 +17,16 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - name: Apply compatible dependency security updates
+        run: npm audit fix --package-lock-only || true
       - run: npm ci
       - run: npm test
       - name: Dependency audit report
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); console.log('Dependency audit:', JSON.stringify(a.metadata && a.metadata.vulnerabilities)); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + JSON.stringify({severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:v.via}));"
+          node -e "const a=require('./npm-audit.json'); console.log('Dependency audit:', JSON.stringify(a.metadata && a.metadata.vulnerabilities)); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + JSON.stringify({severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable}));"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-refresh
+          path: package-lock.json
+          if-no-files-found: error
