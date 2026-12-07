@@ -25,3 +25,24 @@ Repeat on desktop and mobile separately, recording browser/OS versions and power
 
 ## Open-source licenses
 Workbox is MIT. PeerJS is MIT. PageLifecycle.js is Apache-2.0 and archived; it is not bundled in this lab.
+
+## Multi-hop Mesh Relay Lab
+
+Open [`mesh.html`](./mesh.html) over HTTPS on two or more devices to test a separate browser-based relay overlay.
+
+- PeerJS provides signaling; after a peer connection opens, messages use a WebRTC data channel where the network permits a direct path.
+- Peers connect manually by exchanging their Peer IDs. There is no DHT, automatic peer discovery, or guaranteed TURN relay in this experiment.
+- Broadcast envelopes carry a message ID, origin, destination, timestamp, TTL, hop count, and route path. Each relay checks the route, rejects loops/duplicates, decreases the TTL, and forwards only to peers not already in the path.
+- A receiving peer stores its seen marker, message record, and any next-hop outbox copy in one IndexedDB transaction before acknowledging the sender. If no peer is connected, the local outbox retains the message until the page reconnects.
+- Local outbox entries expire with the envelope; the seen cache and message history are pruned to bounded retention.
+
+### Three-node test
+
+1. Open `mesh.html` on devices A, B, and C.
+2. Connect A to B and B to C. Do not connect A directly to C.
+3. Send a broadcast from A. B should log delivery and relay; C should receive it with a route showing A → B → C.
+4. Disconnect C, send another message from A, then reconnect C through B. Observe the outbox behavior and message expiry.
+
+### Limits and safety
+
+This is an experimental message relay, not a production mesh network or distributed compute transport. The browser must remain able to execute JavaScript for a peer to relay messages; closing the browser does not leave a node running. PeerJS signaling is an external dependency. Peer IDs and route paths are not cryptographic identities, the envelope is not application-signed, and two peers can lie about delivery. Do not send private data, credentials, emergency alerts, or safety-critical messages through this lab. It is not connected to the production coordinator or worker task queue.
