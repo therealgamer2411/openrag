@@ -10,6 +10,10 @@ const cors = require('cors');
 const { Server } = require('socket.io');
 const { TaskStore } = require('./lib/task-store');
 const { signTaskManifest } = require('./lib/task-manifest');
+const { WorkerIdentityStore } = require('./lib/worker-identity-store');
+const {
+  createWorkerIdentityChallenge, publicKeyFingerprint, verifyWorkerIdentityProof
+} = require('./lib/worker-identity');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -110,6 +114,13 @@ function createApplication(options = {}) {
     verificationQuorum: 2,
     verificationMaxAttempts: 3
   });
+  const identityStore = options.identityStore || new WorkerIdentityStore(
+    process.env.OPENRAG_WORKER_IDENTITIES_FILE || path.join(__dirname, 'data', 'worker-identities.json')
+  );
+  const identityChallenges = new Map();
+  const identityChallengeWindows = new Map();
+  const IDENTITY_CHALLENGE_TTL_MS = 60_000;
+  const MAX_IDENTITY_CHALLENGES = 10_000;
   const serverCors = (origin, callback) => {
     if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     return callback(new Error('Origin not allowed'));
@@ -163,6 +174,87 @@ function createApplication(options = {}) {
     const task = store.get(cleanText(req.params.id, 80));
     if (!task) return res.status(404).json({ error: 'Task not found' });
     res.json({ task });
+  });
+  app.post('/api/worker/identity/challenge', requireWorker, (req, res) => {
+    const workerId = cleanText(req.body && req.body.workerId, 80);
+    const workerTokens = getWorkerTokenMap();
+    if (!workerTokens || !Object.hasOwn(workerTokens, workerId)) {
+      return res.status(503).json({ error: 'Identity enrollment requires a unique OPENRAG_WORKER_TOKENS entry for this worker.' });
+    }
+    const rawPublicKey = req.body && req.body.publicKey;
+    if (typeof rawPublicKey !== 'string' || rawPublicKey.length > 4096) {
+      return res.status(400).json({ error: 'A PEM-encoded Ed25519 public key is required.' });
+    }
+    let publicKey, fingerprint;
+    try {
+      publicKey = crypto.createPublicKey(rawPublicKey);
+      if (publicKey.asymmetricKeyType !== 'ed25519' || publicKey.type !== 'public') throw new Error('Expected Ed25519 public key');
+      fingerprint = publicKeyFingerprint(publicKey);
+    } catch {
+      return res.status(400).json({ error: 'Invalid Ed25519 public key.' });
+    }
+    const pinned = identityStore.get(workerId);
+    if (pinned && pinned.fingerprint !== fingerprint) {
+      return res.status(409).json({ error: 'Worker identity key conflict. Explicit key rotation is required.' });
+    }
+    const now = Date.now();
+    const recent = (identityChallengeWindows.get(workerId) || []).filter(ts => now - ts < 60_000);
+    if (recent.length >= 5) return res.status(429).json({ error: 'Identity challenge rate limit exceeded.' });
+    recent.push(now);
+    identityChallengeWindows.set(workerId, recent);
+    for (const [id, item] of identityChallenges) if (item.expiresAt <= now) identityChallenges.delete(id);
+    if (identityChallenges.size >= MAX_IDENTITY_CHALLENGES) {
+      return res.status(503).json({ error: 'Identity challenge capacity reached.' });
+    }
+    const challengeId = crypto.randomUUID();
+    const challenge = createWorkerIdentityChallenge();
+    identityChallenges.set(challengeId, {
+      workerId, challenge, publicKey: publicKey.export({ type: 'spki', format: 'pem' }),
+      fingerprint, expiresAt: now + IDENTITY_CHALLENGE_TTL_MS
+    });
+    res.status(201).json({ challengeId, challenge, expiresAt: new Date(now + IDENTITY_CHALLENGE_TTL_MS).toISOString() });
+  });
+  app.post('/api/worker/identity/verify', requireWorker, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      const workerId = cleanText(body.workerId, 80);
+      const challengeId = cleanText(body.challengeId, 80);
+      const pending = identityChallenges.get(challengeId);
+      if (!pending || pending.workerId !== workerId) {
+        return res.status(409).json({ error: 'Identity challenge is missing, expired, or already consumed.' });
+      }
+      // Consume synchronously before any asynchronous persistence to prevent replay races.
+      identityChallenges.delete(challengeId);
+      if (pending.expiresAt <= Date.now()) {
+        return res.status(409).json({ error: 'Identity challenge expired.' });
+      }
+      const verification = verifyWorkerIdentityProof(body.proof, {
+        publicKey: pending.publicKey,
+        expectedChallenge: pending.challenge,
+        expectedWorkerId: workerId,
+        expectedPeerId: null
+      });
+      if (!verification.ok || verification.publicKeyFingerprint !== pending.fingerprint) {
+        return res.status(401).json({ error: 'Worker identity proof is invalid.' });
+      }
+      const existing = identityStore.get(workerId);
+      if (existing && existing.fingerprint !== pending.fingerprint) {
+        return res.status(409).json({ error: 'Worker identity key conflict. Explicit key rotation is required.' });
+      }
+      const identity = await identityStore.register({
+        workerId, publicKey: pending.publicKey,
+        fingerprint: pending.fingerprint, now: new Date().toISOString()
+      });
+      res.json({
+        ok: true, workerId: identity.workerId,
+        fingerprint: identity.fingerprint,
+        registeredAt: identity.registeredAt,
+        lastVerifiedAt: identity.lastVerifiedAt
+      });
+    } catch (error) {
+      if (error.code === 'IDENTITY_KEY_CONFLICT') return res.status(409).json({ error: error.message });
+      next(error);
+    }
   });
   app.post('/api/worker/heartbeat', requireWorker, (req, res) => {
     const workerId = cleanText(req.body && req.body.workerId, 80);
@@ -319,7 +411,7 @@ function createApplication(options = {}) {
     sendMetrics(io);
   }, 5000);
   metricsTimer.unref();
-  return { app, server, io, nodes, store, close: () => new Promise(resolve => {
+  return { app, server, io, nodes, store, identityStore, close: () => new Promise(resolve => {
     clearInterval(metricsTimer); io.close(() => resolve());
   }) };
 }
