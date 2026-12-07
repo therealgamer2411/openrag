@@ -6,7 +6,7 @@
 
 ## What works in this branch
 
-- Express + Socket.IO coordinator with guest and developer role tokens, plus optional per-worker bearer credentials (a shared worker-token fallback remains available for local development).
+- Express + Socket.IO coordinator with guest, browser-telemetry worker, and developer role tokens, plus optional per-worker HTTP bearer credentials for standalone compute agents.
 - Exact-origin allowlisting, payload bounds, connection caps, and developer job-submission rate limits.
 - Persistent JSON task state with atomic temp-file replacement, task leasing, retry limits, and recovery of interrupted tasks after coordinator restart.
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
@@ -19,7 +19,7 @@
 
 The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
 
-Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. If the map is unset, the shared `OPENRAG_WORKER_TOKEN` fallback is intended for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. A worker can still report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
+Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. A worker can still report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
 
 The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
