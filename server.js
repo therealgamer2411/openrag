@@ -225,7 +225,7 @@ function createApplication() {
 
   return { app, server, io, nodes, jobs, close: () => new Promise(resolve => {
     clearInterval(metricsTimer);
-    io.close(() => server.close(() => resolve()));
+    io.close(() => resolve());
   }) };
 }
 
