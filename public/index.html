@@ -259,15 +259,15 @@
                     <div class="metric-val" id="w-status" style="font-size: 1.5rem; color: var(--primary);">BOOTING...</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--warning);">
-                    <div class="metric-title">Wallet Balance</div>
-                    <div class="metric-val val-warning" id="w-balance">0 🐚</div>
+                    <div class="metric-title">Active Worker Agents</div>
+                    <div class="metric-val val-warning" id="w-balance">0 nodes</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--dev);">
-                    <div class="metric-title">CPU Load</div>
+                    <div class="metric-title">Average CPU Load</div>
                     <div class="metric-val val-dev" id="w-cpu">--%</div>
                 </div>
                 <div class="metric-card" style="border-top: 3px solid var(--purple);">
-                    <div class="metric-title">RAM Usage</div>
+                    <div class="metric-title">Average RAM Usage</div>
                     <div class="metric-val" id="w-ram" style="color: var(--purple);">--%</div>
                 </div>
             </div>
@@ -588,7 +588,10 @@
                 logToWorkerTerminal('This browser session does not execute workloads. Install the standalone Docker worker agent on a dedicated VM to contribute compute.', 'warn');
                 socket.on('DASHBOARD_METRICS', (data) => {
                     document.getElementById('w-status').innerText = 'CONNECTED / MONITOR';
-                    document.getElementById('w-balance').innerText = (data.activeNodes || 0) + ' live nodes';
+                    const agents = data.mapData || [];
+                    document.getElementById('w-balance').innerText = (data.activeNodes || 0) + ' nodes';
+                    document.getElementById('w-cpu').innerText = (agents.length ? Math.round(agents.reduce((sum, node) => sum + (node.cpu || 0), 0) / agents.length) : 0) + '%';
+                    document.getElementById('w-ram').innerText = (agents.length ? Math.round(agents.reduce((sum, node) => sum + (node.ram || 0), 0) / agents.length) : 0) + '%';
                 });
             }
 
