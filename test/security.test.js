@@ -62,6 +62,6 @@ test('Socket.IO rejects invalid role tokens and rejects workload execution in sa
   const rejected = once(developer, 'JOB_REJECTED');
   developer.emit('JOB_CREATE', { data: 'return process.env', runtime: 'javascript' });
   const [response] = await rejected;
-  assert.match(response.reason, /disabled/i);
+  assert.match(response.reason, /POST \/api\/jobs/);
   developer.close();
 });
