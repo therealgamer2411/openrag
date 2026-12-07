@@ -149,10 +149,20 @@ function createApplication(options = {}) {
       const agent = workerAgents.get(workerId);
       if (!agent || Date.now() - agent.lastSeen > HEARTBEAT_TIMEOUT_MS) return res.status(403).json({ error: 'Worker must register with a recent heartbeat before claiming tasks' });
       if (agent.busy) return res.status(409).json({ error: 'Worker already holds an active task lease' });
+      // Reserve the worker synchronously before awaiting disk persistence so
+      // overlapping claim requests cannot lease multiple tasks to one agent.
+      agent.busy = true;
+      agent.busyUntil = Date.now() + (store.leaseMs || 60_000);
       agent.lastSeen = Date.now();
-      const task = await store.claim(workerId);
-      if (agent) { agent.busy = Boolean(task); agent.busyUntil = task ? Date.now() + 60_000 : null; }
-      res.json({ task });
+      try {
+        const task = await store.claim(workerId);
+        if (!task) { agent.busy = false; agent.busyUntil = null; }
+        res.json({ task });
+      } catch (error) {
+        agent.busy = false;
+        agent.busyUntil = null;
+        throw error;
+      }
     } catch (error) { next(error); }
   });
   app.post('/api/worker/complete', requireRole('worker'), async (req, res, next) => {
