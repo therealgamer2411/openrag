@@ -12,6 +12,7 @@
 - Authenticated HTTP API for submitting jobs, claiming leases, heartbeating workers, reporting completion/failure, and retrieving task status.
 - Node.js worker agent that polls the coordinator and reports basic host resource telemetry.
 - JavaScript and Python workloads executed in disposable Docker containers with network disabled, read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, PID/memory/CPU/file-size limits, bounded output, and hard timeout.
+- Successful results enter a verification queue; two distinct worker IDs must return matching stdout and exit code before the task is marked completed. A third worker can break a disagreement with a 2-of-3 majority.
 - Developer dashboard submits tasks through the authenticated API and displays returned output.
 - Baseline unit and HTTP integration tests plus GitHub Actions CI.
 
@@ -19,7 +20,7 @@
 
 The worker uses the Docker daemon to start sandbox containers. **Access to the Docker socket is effectively host-root access.** Run worker agents only on dedicated disposable VMs or machines without personal files, credentials, or production workloads. Containers share the host kernel; for hostile multi-tenant workloads, use microVMs or a separate hardened execution provider.
 
-Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. A worker can still report fabricated output; the coordinator stores a digest but does not independently recompute or verify the workload. There is no signed task manifest, reproducible result validation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
+Configure `OPENRAG_WORKER_TOKENS` as a JSON map of stable worker IDs to unique secrets to enable per-worker HTTP credentials and individual revocation by removing an entry and restarting the coordinator. The separate `OPENRAG_WORKER_TOKEN` remains the browser-only telemetry role token; it is not accepted by worker HTTP endpoints while the map is enabled. If the map is unset, that shared token is also accepted by worker HTTP endpoints for local development only. These static bearer credentials are not hardware-backed identity or automated enrollment. Successful output is not published as completed after one worker response. The coordinator requires matching stdout and exit code from two distinct worker IDs; if the first two disagree, a third distinct worker can establish a 2-of-3 majority. This catches a single faulty or dishonest worker response, but it is not cryptographic proof of correctness: one operator can control multiple worker IDs, and two colluding workers can still agree on a false result. Credentials are static bearer tokens, not hardware-backed identities. There is no signed task manifest, trusted hardware attestation, durable accounting ledger, or tenant isolation. Do not run confidential or safety-critical jobs.
 
 The JSON store is suitable for a single coordinator instance and modest testing, not horizontal scaling or high write concurrency. Use a transactional database and distributed queue before running multiple coordinator replicas.
 
@@ -44,7 +45,7 @@ Disposable execution container
   |-- Node.js 22 or Python 3.12
   |-- no network / read-only root / non-root / resource caps
   v
-stdout + stderr + exit status -> coordinator
+stdout + exit status -> coordinator verification queue -> matching independent worker result -> completed task
 ```
 
 ## Coordinator setup
@@ -129,7 +130,7 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 - Automated device enrollment, hardware-backed identity, and signed job manifests.
 - PostgreSQL/transactional storage and a distributed queue for multi-coordinator deployments.
 - MicroVM execution backend and signed workload manifests.
-- Independent result verification, reproducible execution, and abuse detection.
+- Stronger result verification, signed task manifests, trusted worker enrollment, and abuse detection.
 - Tenant isolation, quotas, auditable accounting, and operational monitoring.
 - P2P transport and resilient decentralized coordination.
 - Desktop and mobile agents with explicit consent and safe resource limits.
