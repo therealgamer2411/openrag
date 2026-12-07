@@ -136,7 +136,7 @@ Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull reque
 
 ## Contributing and license
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Original project code and documentation are released under the MIT License; see [LICENSE](LICENSE). Third-party dependencies and externally maintained components retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the current audit record.
 
 ## Open-source program preparation
 
