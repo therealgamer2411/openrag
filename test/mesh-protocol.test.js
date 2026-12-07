@@ -47,7 +47,7 @@ test('rejects oversized payloads, invalid IDs, malformed routes, and expired env
   assert.throws(() => Mesh.createEnvelope({ origin: 'bad id', payload: { text: 'x' }, now: NOW }), /origin/);
   assert.throws(() => Mesh.createEnvelope({ origin: 'node-a', payload: { text: 'x'.repeat(17000) }, now: NOW }), /Payload exceeds/);
   const valid = Mesh.createEnvelope({ origin: 'node-a', payload: { text: 'safe' }, now: NOW, id: 'message-5' });
-  assert.equal(Mesh.validateEnvelope({ ...valid, path: ['node-a', 'node-a'], hops: 1 }, NOW).reason, 'invalid-path');
+  assert.equal(Mesh.validateEnvelope({ ...valid, ttl: 7, path: ['node-a', 'node-a'], hops: 1 }, NOW).reason, 'invalid-path');
   assert.equal(Mesh.validateEnvelope({ ...valid, ttl: 8, hops: 1 }, NOW).reason, 'hop-budget-exceeded');
   assert.equal(Mesh.validateEnvelope(valid, NOW + Mesh.MAX_AGE_MS + 1).reason, 'expired-or-invalid-time');
 });
