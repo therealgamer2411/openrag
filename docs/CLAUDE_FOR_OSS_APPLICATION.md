@@ -71,21 +71,21 @@ Claude-generated code or recommendations will not be treated as trusted by defau
 ## 6. Current implementation — evidence-backed
 
 Implemented on the `security/hardening-v1` branch:
-- Express and Socket.IO coordinator with separate guest, worker, and developer role tokens.
+- Express and Socket.IO coordinator with guest/developer role tokens and optional per-worker HTTP bearer credentials configured by stable worker ID; a shared worker-token fallback remains for local development.
 - Exact-origin allowlisting, bounded payloads, connection caps, and job-submission rate limits.
-- Atomic JSON-backed task persistence, task leases, retry limits, and recovery after coordinator restart or expired leases.
-- Authenticated task submission, worker heartbeat/claim/completion/failure, and task-status API.
+- Atomic JSON-backed task persistence with serialized writes, recovery after failed persistence attempts, task leases, retry limits, and recovery after coordinator restart or expired leases.
+- Authenticated task submission, per-worker credential checks, worker heartbeat/claim/completion/failure, and task-status API; overlapping claims from one worker are rejected.
 - Opt-in Node.js worker agent with basic host telemetry.
 - JavaScript and Python execution in disposable Docker containers with no network, read-only root filesystem, non-root UID, dropped capabilities, no-new-privileges, resource limits, bounded output, and hard timeouts.
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; npm audit reported no high/critical advisories and zero vulnerabilities at that run. A new run was triggered for the application-readiness documentation commit and must pass before merge. Re-run CI on the final submission commit because dependency and CI results can change.
+Latest previously verified successful CI evidence is run 47767180684 for commit 161e78a0b38d829cfce5abc89dbbce8e5aee2b51: 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; both images built; npm audit reported zero vulnerabilities. Additional regression tests and worker-authentication changes were committed after that run; the current head must receive a fresh successful CI run before merge. Re-run CI on the final submission commit because dependency and CI results can change.
 
 ## 7. Known limitations — disclose clearly
 
 - The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
-- Worker agents currently share a worker-role token; per-device identity, enrollment, and revocation are not implemented.
+- Optional per-worker static bearer credentials can be configured by worker ID, with individual revocation by removing an entry and restarting the coordinator. If the map is not configured, the shared worker token remains a local-development fallback. Automated enrollment, hardware-backed identity, and self-service rotation are not implemented.
 - Workers can submit fabricated results. A SHA-256 digest is an output fingerprint, not proof of correct computation.
 - The JSON persistence layer is single-coordinator only; it is not suitable for horizontal multi-coordinator operation.
 - Docker socket access is effectively host-root access. Workers must run on dedicated disposable VMs; containers share the host kernel. Hostile public workloads need a stronger isolation boundary such as microVMs.
