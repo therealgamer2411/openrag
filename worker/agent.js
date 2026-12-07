@@ -1,0 +1,54 @@
+'use strict';
+require('dotenv').config();
+const os = require('node:os');
+const crypto = require('node:crypto');
+const { executeInDocker } = require('../lib/docker-executor');
+
+const COORDINATOR_URL = process.env.OPENRAG_COORDINATOR_URL;
+const WORKER_TOKEN = process.env.OPENRAG_WORKER_TOKEN;
+const WORKER_ID = process.env.OPENRAG_WORKER_ID || os.hostname() + '-' + crypto.randomBytes(4).toString('hex');
+const POLL_MS = Math.max(500, Math.min(Number(process.env.OPENRAG_POLL_MS || 1500), 15000));
+if (!COORDINATOR_URL || !WORKER_TOKEN || WORKER_TOKEN.length < 32) {
+  throw new Error('Set OPENRAG_COORDINATOR_URL and a worker-specific OPENRAG_WORKER_TOKEN (32+ characters).');
+}
+const base = new URL(COORDINATOR_URL);
+if (base.protocol !== 'https:' && base.hostname !== 'localhost' && base.hostname !== '127.0.0.1') {
+  throw new Error('Worker coordinator URL must use HTTPS except for localhost testing.');
+}
+let stopping = false;
+async function api(path, body) {
+  const response = await fetch(new URL(path, base), {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + WORKER_TOKEN, 'content-type': 'application/json' },
+    body: JSON.stringify(body || {}),
+    signal: AbortSignal.timeout(20_000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Coordinator request failed: ' + response.status);
+  return data;
+}
+async function main() {
+  console.log('[OpenRAG worker] id=' + WORKER_ID + ' coordinator=' + base.origin);
+  while (!stopping) {
+    try {
+      const claim = await api('/api/worker/claim', { workerId: WORKER_ID });
+      if (!claim.task) { await new Promise(r => setTimeout(r, POLL_MS)); continue; }
+      const task = claim.task;
+      console.log('[OpenRAG worker] claimed ' + task.id + ' (' + task.runtime + ')');
+      const result = await executeInDocker({ runtime: task.runtime, code: task.code, timeoutMs: task.timeoutMs });
+      if (result.ok) {
+        await api('/api/worker/complete', { workerId: WORKER_ID, taskId: task.id, result });
+        console.log('[OpenRAG worker] completed ' + task.id);
+      } else {
+        await api('/api/worker/fail', { workerId: WORKER_ID, taskId: task.id, error: result.stderr || 'Execution failed', retryable: result.exitCode !== null });
+        console.warn('[OpenRAG worker] failed ' + task.id);
+      }
+    } catch (error) {
+      console.error('[OpenRAG worker] ' + error.message);
+      await new Promise(r => setTimeout(r, Math.min(POLL_MS * 3, 10000)));
+    }
+  }
+}
+process.on('SIGINT', () => { stopping = true; });
+process.on('SIGTERM', () => { stopping = true; });
+main().catch(error => { console.error(error); process.exitCode = 1; });
