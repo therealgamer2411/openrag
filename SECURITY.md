@@ -1,12 +1,12 @@
 # Security Policy
 
-## Supported security posture
+## Security posture
 
-OpenRAG is experimental software. The current coordinator includes role-token checks, origin allowlisting, basic input bounds, and rate limiting for workload requests. Remote workload execution is disabled: job requests are rejected, browser-side JavaScript/Python execution has been removed, and client-submitted results are not trusted.
+OpenRAG is an experimental distributed-compute prototype. The coordinator authenticates guest, worker, and developer roles; restricts browser origins; bounds payloads; rate-limits job submissions; persists task leases; and delegates execution to an opt-in Docker worker agent.
 
-The role-token mechanism is a shared-token gate, not a full identity provider. Do not expose the service without TLS, unique strong role tokens, exact allowed origins, and operational monitoring. Do not use this prototype for sensitive workloads, production accounting, or safety-critical tasks.
+The worker runs source code inside disposable Docker containers with network disabled and resource restrictions. The worker agent itself has access to the Docker daemon socket, which is effectively host-root access. Workers must run on dedicated disposable VMs or isolated machines without personal data, secrets, or production workloads. Containers share the host kernel and are not sufficient as the only boundary for hostile public multi-tenant execution; use microVMs for that threat model.
 
-See [SECURITY_DEPLOYMENT.md](SECURITY_DEPLOYMENT.md) for configuration and remaining limitations.
+This is not production-ready infrastructure. Shared worker credentials, lack of independent result verification, single-instance JSON persistence, and absence of tenant isolation remain limitations. See [SECURITY_DEPLOYMENT.md](SECURITY_DEPLOYMENT.md) and [docs/WORKER_SECURITY.md](docs/WORKER_SECURITY.md).
 
 ## Reporting a vulnerability
 
@@ -21,6 +21,6 @@ If GitHub private vulnerability reporting is enabled, use the repository's **Sec
 
 Never include live credentials, private user data, or secrets in a report.
 
-## Scope and expectations
+## Scope
 
-Prioritize authentication bypass, remote code execution, worker isolation, task/result integrity, credential exposure, denial of service, cross-origin access, and privacy. The maintainers will assess reports in good faith, but no response or remediation timeline is guaranteed.
+Prioritize authentication bypass, remote code execution, worker isolation, Docker daemon exposure, task/result integrity, credential exposure, denial of service, cross-origin access, persistence corruption, and privacy. No response or remediation timeline is guaranteed.
