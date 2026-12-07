@@ -122,6 +122,9 @@
         .africa-bg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -45%); height: 90%; width: auto; fill: var(--primary); opacity: 0.08; pointer-events: none; z-index: 1; filter: drop-shadow(0 0 10px var(--primary)); }
         .radar-ring { position: absolute; border-radius: 50%; border: 1px solid rgba(0,208,132,0.15); pointer-events: none; z-index: 2; }
         .svg-connections { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
+        .live-node-list { position: absolute; z-index: 10; left: 16px; right: 16px; bottom: 16px; max-height: 65%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+        .live-node-row { background: rgba(5,8,15,0.92); border: 1px solid rgba(0,208,132,0.35); border-radius: 8px; padding: 10px 14px; color: #e6edf3; font: 600 0.8rem monospace; }
+        .live-node-empty { position: absolute; z-index: 10; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); text-align: center; color: var(--muted); background: rgba(5,8,15,0.86); border: 1px solid var(--border); border-radius: 10px; padding: 18px; line-height: 1.5; }
         .map-node { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 10; transition: all 0.3s ease; }
         .map-dot { width: 14px; height: 14px; background: #fff; border-radius: 50%; box-shadow: 0 0 15px var(--primary); border: 3px solid var(--primary); z-index: 2; position: relative; transition: all 0.3s; }
         .map-pulse { position: absolute; width: 44px; height: 44px; border-radius: 50%; top: -15px; left: -15px; z-index: 1; opacity: 0; pointer-events: none; }
@@ -193,7 +196,7 @@
                 <div class="role-card" onclick="initApp('mobile-worker')" style="border-top: 4px solid var(--primary);">
                     <div class="role-icon" style="color: var(--primary); background: rgba(0,208,132,0.1);"><i data-lucide="smartphone"></i></div>
                     <h3>Mobile Node (Hybrid)</h3>
-                    <p>Register a mobile worker node. Remote workload execution is currently disabled for safety.</p>
+                    <p>Monitor-only browser session. Install the Docker worker agent on a dedicated host to execute workloads.</p>
                 </div>
                 <div class="role-card" onclick="initApp('guest')" style="border-top: 4px solid var(--purple);">
                     <div class="role-icon" style="color: var(--purple); background: rgba(124,92,252,0.1);"><i data-lucide="globe-2"></i></div>
@@ -296,8 +299,8 @@
 
             <div class="card" style="padding: 0; overflow: hidden; border: 1px solid var(--border);">
                 <div style="padding: 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.4); z-index: 20; position: relative;">
-                    <h3 style="margin: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="radio"></i> Event-Driven Cyber Command Map</h3>
-                    <span class="badge badge-SUCCESS pulse" style="font-size:0.75rem; background:rgba(0,208,132,0.2);">EVENT SYNC</span>
+                    <h3 style="margin: 0; display:flex; align-items:center; gap:8px;"><i data-lucide="radio"></i> Live Worker Agents</h3>
+                    <span class="badge badge-SUCCESS" style="font-size:0.75rem; background:rgba(0,208,132,0.2);">LIVE TELEMETRY</span>
                 </div>
                 
                 <div class="network-map" id="topology-map">
@@ -352,45 +355,31 @@
         let telemetryInterval = null;
 
         // MAP STATE
-        let mapNodes = [
-            { id: 'node-dev', name: 'Egypt (Institution)', type: 'dev', lng: 63, lat: 26, online: true, cpu: 10, trust: 100 },
-            { id: 'node-sched', name: 'Core Scheduler', type: 'sched', lng: 52, lat: 48, online: true, cpu: 50, trust: 100 },
-            { id: 'node-ng', name: 'Nigeria (Worker)', type: 'worker', lng: 32, lat: 46, online: true, cpu: 20, trust: 90 },
-            { id: 'node-ke', name: 'Kenya (Worker)', type: 'worker', lng: 73, lat: 54, online: true, cpu: 30, trust: 80 },
-            { id: 'node-za', name: 'S. Africa (Worker)', type: 'worker', lng: 55, lat: 82, online: true, cpu: 25, trust: 50 }
-        ];
-
-        let currentActiveWorker = mapNodes[2];
+        let mapNodes = [];
+        let currentActiveWorker = null;
 
         function renderMapNodes() {
             const container = document.getElementById('nodes-container');
-            if(!container) return;
+            if (!container) return;
             container.innerHTML = '';
-            
+            if (!mapNodes.length) {
+                const empty = document.createElement('div');
+                empty.className = 'live-node-empty';
+                empty.textContent = 'No live worker agents are connected yet. Start a Docker worker agent to see it here.';
+                container.appendChild(empty);
+                return;
+            }
+            const list = document.createElement('div');
+            list.className = 'live-node-list';
             mapNodes.forEach(node => {
-                let cpuClass = 'cpu-low';
-                if (node.cpu > 70) cpuClass = 'cpu-high';
-                else if (node.cpu > 40) cpuClass = 'cpu-med';
-
-                let trustClass = 'trust-100';
-                if (node.trust <= 50) trustClass = 'trust-50';
-                if (node.trust <= 20) trustClass = 'trust-20';
-
-                let onlineClass = node.online ? '' : 'offline';
-                
-                let extraStyle = '';
-                if(node.type === 'dev') extraStyle = `border-color: var(--dev); box-shadow: 0 0 10px var(--dev);`;
-                if(node.type === 'sched') extraStyle = `border-color: var(--purple); box-shadow: 0 0 10px var(--purple); border-radius: 4px;`; 
-
-                const html = `
-                    <div class="map-node ${cpuClass} ${trustClass} ${onlineClass}" id="${node.id}" style="top: ${node.lat}%; left: ${node.lng}%;">
-                        <div class="map-pulse"></div>
-                        <div class="map-dot" style="${extraStyle}"></div>
-                        <div class="map-label">● ${node.name}</div>
-                    </div>
-                `;
-                container.insertAdjacentHTML('beforeend', html);
+                const row = document.createElement('div');
+                row.className = 'live-node-row';
+                row.textContent = node.id + ' · ' + (node.country || 'Unknown') +
+                    ' · CPU ' + Math.round(node.cpu || 0) + '%' +
+                    ' · ' + (node.busy ? 'BUSY' : 'AVAILABLE');
+                list.appendChild(row);
             });
+            container.appendChild(list);
         }
 
         const packetQueue = [];
@@ -588,34 +577,19 @@
                 if(document.getElementById('stat-queue')) document.getElementById('stat-queue').innerText = data.realQueue || 0;
                 
                 if (data.mapData && role === 'guest') {
-                    data.mapData.forEach(incoming => {
-                        const existing = mapNodes.find(n => n.id === incoming.id);
-                        if (existing) { existing.cpu = incoming.cpu; existing.trust = incoming.trust; existing.online = incoming.online; }
-                    });
+                    mapNodes = data.mapData;
                     renderMapNodes();
                 }
             });
 
-            // WORKER REGISTRATION — workload execution is intentionally disabled.
+            // Browser worker dashboards are monitor-only; compute runs through the standalone Docker agent.
             if (role.includes('worker')) {
-                logToWorkerTerminal('Connecting as a registered worker. Remote code execution is disabled for safety.', 'warn');
-                socket.emit('NODE_REGISTER', {
-                    geo: { physicalCountry: 'Unknown' },
-                    capabilities: { platform: navigator.platform, cpu: navigator.hardwareConcurrency || 1 },
-                    runtimes: []
+                document.getElementById('w-status').innerText = 'MONITOR ONLY';
+                logToWorkerTerminal('This browser session does not execute workloads. Install the standalone Docker worker agent on a dedicated VM to contribute compute.', 'warn');
+                socket.on('DASHBOARD_METRICS', (data) => {
+                    document.getElementById('w-status').innerText = 'CONNECTED / MONITOR';
+                    document.getElementById('w-balance').innerText = (data.activeNodes || 0) + ' live nodes';
                 });
-                socket.on('NODE_REGISTERED', (data) => {
-                    document.getElementById('w-status').innerText = 'CONNECTED / SAFE MODE';
-                    logToWorkerTerminal('Registered node: ' + data.federationId + '. Waiting for a trusted isolated runner integration.', 'success');
-                });
-                socket.on('BALANCE_UPDATE', (data) => {
-                    document.getElementById('w-balance').innerText = (data.balance || 0) + ' 🐚';
-                });
-                if (!telemetryInterval) {
-                    telemetryInterval = setInterval(() => {
-                        socket.emit('NODE_HEARTBEAT', { cpuUsage: 0, memoryUsage: 0 });
-                    }, 10000);
-                }
             }
 
             // DEV LOGIC
