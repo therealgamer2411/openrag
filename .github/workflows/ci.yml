@@ -39,6 +39,8 @@ jobs:
           node --check lib/task-manifest.js
           node --check lib/docker-executor.js
           node --check scripts/generate-manifest-keys.js
+          node --check persistence-lab/mesh-protocol.js
+          node --check persistence-lab/mesh-client.js
       - run: npm test
       - name: Fail on high or critical dependency advisories
         run: npm audit --audit-level=high
