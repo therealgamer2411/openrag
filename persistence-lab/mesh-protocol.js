@@ -37,9 +37,11 @@
     if (!Number.isInteger(ttl) || ttl < 1 || ttl > MAX_TTL) throw new TypeError('TTL must be between 1 and ' + MAX_TTL);
     const serialized = JSON.stringify(payload);
     if (byteLength(serialized) > MAX_PAYLOAD_BYTES) throw new RangeError('Payload exceeds ' + MAX_PAYLOAD_BYTES + ' bytes');
+    const id = input.id || randomId();
+    if (typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,100}$/.test(id)) throw new TypeError('Invalid envelope ID');
     return {
       version: VERSION,
-      id: input.id || randomId(),
+      id,
       origin,
       destination,
       kind,
