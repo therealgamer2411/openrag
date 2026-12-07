@@ -68,6 +68,11 @@ test('HTTP API authenticates developers and leases work only to workers', async 
   });
   assert.equal(createdResponse.status, 202);
   const created = (await createdResponse.json()).task;
+  const heartbeatResponse = await fetch(base + '/api/worker/heartbeat', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
+    body: JSON.stringify({ workerId: 'test-worker', cpuUsage: 5, memoryUsage: 20 })
+  });
+  assert.equal(heartbeatResponse.status, 200);
   const claimResponse = await fetch(base + '/api/worker/claim', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
     body: JSON.stringify({ workerId: 'test-worker' })
