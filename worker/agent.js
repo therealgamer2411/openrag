@@ -1,5 +1,4 @@
 'use strict';
-require('dotenv').config();
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { executeInDocker } = require('../lib/docker-executor');
