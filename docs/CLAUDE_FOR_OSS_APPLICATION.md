@@ -16,23 +16,34 @@ The current runnable research branch implements a centralized coordinator and op
 
 OpenRAG is not yet a trustless peer-to-peer network, decentralized consensus system, production compute marketplace, or production multi-tenant cloud. Those are research directions, not completed capabilities.
 
-## 2. Draft answer — project reach and impact
+## 2. Public reach snapshot — verified 7 December 2026
+
+The public GitHub repository metadata currently reports:
+- Created: 26 June 2026.
+- Stars: 0.
+- Forks: 0.
+- Public releases: none found in the repository release listing at review time.
+- Default branch: `main`.
+- The default branch currently does not contain a root README or LICENSE. The project documentation and MIT license are present on the proposed `security/hardening-v1` branch, in open draft PR #3.
+- The repository has not yet established public adoption metrics that would support a claim of broad ecosystem reach.
+
+These are a dated snapshot, not permanent figures. Refresh them immediately before submission. Do not inflate them or substitute commits in the maintainer's own repository for external contributors' merged pull requests.
+
+## 3. Draft answer — project reach and impact
 
 OpenRAG Grid addresses an infrastructure gap: making distributed compute experiments accessible through a transparent, inspectable open-source implementation rather than a closed service. The project is being developed from Egypt by Mohamed Abdallah, with the technical work associated with Stack Core Systems / Media First.
 
 The current public research branch contains a runnable coordinator/worker prototype, documented setup and security boundaries, automated tests, and CI that builds both Docker images, validates Compose manifests, runs the test suite, and checks dependency advisories. The tests cover role authentication, task lifecycle and recovery, worker leases, API authorization, Docker execution constraints, and real JavaScript/Python execution when Docker is available.
 
-The project is early-stage. We are not presenting unverified download, adoption, dependent-package, contributor, or production-usage numbers as evidence of reach. Its current impact is the availability of a reproducible engineering prototype and documented experiments that other developers can inspect, run, challenge, and extend. The next impact milestone is external review and contributions, followed by independently verifiable demonstrations of multi-worker execution.
+The project is early-stage and currently has no demonstrated download, dependent-package, external-contributor, or production-adoption scale. Its present impact is the availability of a reproducible engineering prototype and documented experiments that other developers can inspect, run, challenge, and extend. The next impact milestone is external review and contributions, followed by independently verifiable demonstrations of multi-worker execution.
 
-**Evidence to add before submission (only if available):**
-- GitHub stars: [verified count and date]
-- Forks: [verified count and date]
+**Additional evidence to add only if it becomes available:**
 - External contributors with merged PRs: [verified count and date]
 - Dependents/downloads: [verified package/dependent metrics, or state not applicable]
-- External users, deployments, or research collaborators: [named/public evidence with permission]
+- External users, deployments, or research collaborators: [public evidence with permission]
 - Public demo or reproducible benchmark: [URL and measured results]
 
-## 3. Draft answer — how Claude will be used
+## 4. Draft answer — how Claude will be used
 
 Claude will be used as an engineering assistant for the project’s open-source development, with changes reviewed and tested by the maintainer before acceptance. The intended work is:
 
@@ -45,7 +56,7 @@ Claude will be used as an engineering assistant for the project’s open-source 
 
 Claude-generated code or recommendations will not be treated as trusted by default. The maintainer will inspect changes, run relevant tests, and document limitations. No credentials, private data, or confidential workloads will be submitted.
 
-## 4. Current implementation — evidence-backed
+## 5. Current implementation — evidence-backed
 
 Implemented on the `security/hardening-v1` branch:
 - Express and Socket.IO coordinator with separate guest, worker, and developer role tokens.
@@ -57,9 +68,9 @@ Implemented on the `security/hardening-v1` branch:
 - Dashboard output rendered as text rather than injected HTML.
 - Automated tests and GitHub Actions CI.
 
-Latest recorded CI evidence in PR #3: run 47765123329 succeeded; 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; npm audit reported no high/critical advisories and zero vulnerabilities at that run. Re-run CI on the final submission commit because dependency and CI results can change.
+Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; npm audit reported no high/critical advisories and zero vulnerabilities at that run. A new run was triggered for the application-readiness documentation commit and must pass before merge. Re-run CI on the final submission commit because dependency and CI results can change.
 
-## 5. Known limitations — disclose clearly
+## 6. Known limitations — disclose clearly
 
 - The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
 - Worker agents currently share a worker-role token; per-device identity, enrollment, and revocation are not implemented.
@@ -69,18 +80,18 @@ Latest recorded CI evidence in PR #3: run 47765123329 succeeded; 13 tests passed
 - No production billing/reward ledger, tenant isolation, signed workload manifests, or independent penetration test is included.
 - No production deployment or independently verified adoption metrics are claimed.
 
-## 6. Submission readiness checklist
+## 7. Submission readiness checklist
 
 - [ ] Confirm the applicant is applying as an individual maintainer/contributor and meets the program's current age, country, GitHub-account-age, recent-activity, and license requirements.
 - [ ] Confirm the exact current eligibility routes and thresholds on Anthropic's official application page.
 - [ ] Confirm that all code and documentation being licensed can legally be released under MIT, including any employer/client or third-party contributions.
-- [ ] Ensure the MIT LICENSE and the reviewed project state are visible on the repository's default branch, not only on a feature branch.
+- [ ] Ensure the MIT LICENSE and reviewed project state are visible on the repository's default branch, not only on a feature branch.
 - [ ] Merge or otherwise publish the reviewed changes to the default branch only after final human review and CI success.
 - [ ] Re-run CI on the final default-branch commit and preserve the run URL.
 - [ ] Gather genuine public evidence for reach and impact; do not substitute personal commits in an owned repository for external merged contributions.
-- [ ] Replace bracketed evidence fields above with verified numbers/URLs, or explicitly say the project is early-stage and those metrics are not yet available.
+- [ ] Refresh the public reach snapshot immediately before submission.
 - [ ] Review the final application text for accuracy and submit it personally.
 
-## 7. Official application
+## 8. Official application
 
 https://claude.com/contact-sales/claude-for-oss
