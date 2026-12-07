@@ -2,12 +2,14 @@
 
 require('dotenv').config();
 const express = require('express');
+const fs = require('node:fs');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const cors = require('cors');
 const { Server } = require('socket.io');
 const { TaskStore } = require('./lib/task-store');
+const { signTaskManifest } = require('./lib/task-manifest');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -60,6 +62,14 @@ function validateConfiguration() {
   if (!Number.isInteger(MAX_CONNECTIONS_PER_IP) || MAX_CONNECTIONS_PER_IP < 1 || MAX_CONNECTIONS_PER_IP > 100) throw new Error('MAX_CONNECTIONS_PER_IP must be 1..100');
   if (!Number.isInteger(MAX_TASKS) || MAX_TASKS < 10 || MAX_TASKS > 10000) throw new Error('MAX_TASKS must be 10..10000');
 }
+function loadManifestPrivateKey(filePath = process.env.OPENRAG_MANIFEST_PRIVATE_KEY_FILE) {
+  if (!filePath) throw new Error('Set OPENRAG_MANIFEST_PRIVATE_KEY_FILE; generate the Ed25519 key pair with npm run keys:generate');
+  let key;
+  try { key = crypto.createPrivateKey(fs.readFileSync(filePath, 'utf8')); }
+  catch (error) { throw new Error('Cannot load task-manifest private key: ' + error.message); }
+  if (key.asymmetricKeyType !== 'ed25519') throw new Error('Task-manifest signing key must be Ed25519');
+  return key;
+}
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const aa = Buffer.from(a), bb = Buffer.from(b);
@@ -91,6 +101,7 @@ function bearer(req) {
 
 function createApplication(options = {}) {
   validateConfiguration();
+  const manifestPrivateKey = options.manifestPrivateKey || loadManifestPrivateKey();
   const ALLOWED_ORIGINS = getAllowedOrigins();
   const app = express();
   const server = http.createServer(app);
@@ -181,7 +192,8 @@ function createApplication(options = {}) {
       try {
         const task = await store.claim(workerId);
         if (!task) { agent.busy = false; agent.busyUntil = null; }
-        res.json({ task });
+        const manifest = task ? signTaskManifest(task, manifestPrivateKey) : null;
+        res.json({ task, manifest });
       } catch (error) {
         agent.busy = false;
         agent.busyUntil = null;
