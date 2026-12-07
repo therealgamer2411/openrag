@@ -1,0 +1,86 @@
+# Claude for Open Source — application preparation
+
+**Prepared:** 7 December 2026  
+**Project:** OpenRAG Grid  
+**Repository:** https://github.com/therealgamer2411/openrag  
+**Maintainer:** Mohamed Abdallah (@therealgamer2411)  
+**Project/technical team attribution:** Stack Core Systems / Media First
+
+> This document is an application draft and evidence checklist, not a claim that the project already meets a quantitative eligibility threshold. Replace or remove every bracketed item only after verifying it.
+
+## 1. Short project description
+
+OpenRAG Grid is an experimental open-source distributed-compute project. Its goal is to explore how independently operated devices can contribute compute capacity to a shared workload system, with transparent task handling and explicit worker opt-in.
+
+The current runnable research branch implements a centralized coordinator and opt-in worker federation. The coordinator authenticates guest, worker, and developer roles; accepts bounded job submissions; persists task state; leases jobs to workers; and recovers interrupted or expired work. Worker agents execute supported JavaScript and Python jobs in disposable Docker containers with network access disabled and resource limits applied.
+
+OpenRAG is not yet a trustless peer-to-peer network, decentralized consensus system, production compute marketplace, or production multi-tenant cloud. Those are research directions, not completed capabilities.
+
+## 2. Draft answer — project reach and impact
+
+OpenRAG Grid addresses an infrastructure gap: making distributed compute experiments accessible through a transparent, inspectable open-source implementation rather than a closed service. The project is being developed from Egypt by Mohamed Abdallah, with the technical work associated with Stack Core Systems / Media First.
+
+The current public research branch contains a runnable coordinator/worker prototype, documented setup and security boundaries, automated tests, and CI that builds both Docker images, validates Compose manifests, runs the test suite, and checks dependency advisories. The tests cover role authentication, task lifecycle and recovery, worker leases, API authorization, Docker execution constraints, and real JavaScript/Python execution when Docker is available.
+
+The project is early-stage. We are not presenting unverified download, adoption, dependent-package, contributor, or production-usage numbers as evidence of reach. Its current impact is the availability of a reproducible engineering prototype and documented experiments that other developers can inspect, run, challenge, and extend. The next impact milestone is external review and contributions, followed by independently verifiable demonstrations of multi-worker execution.
+
+**Evidence to add before submission (only if available):**
+- GitHub stars: [verified count and date]
+- Forks: [verified count and date]
+- External contributors with merged PRs: [verified count and date]
+- Dependents/downloads: [verified package/dependent metrics, or state not applicable]
+- External users, deployments, or research collaborators: [named/public evidence with permission]
+- Public demo or reproducible benchmark: [URL and measured results]
+
+## 3. Draft answer — how Claude will be used
+
+Claude will be used as an engineering assistant for the project’s open-source development, with changes reviewed and tested by the maintainer before acceptance. The intended work is:
+
+1. Review coordinator, worker-agent, and task-store changes for correctness, race conditions, failure handling, and security weaknesses.
+2. Help design per-device worker enrollment, scoped credentials, token rotation/revocation, and signed task manifests.
+3. Develop independent result-verification approaches, reproducible execution checks, and abuse-resistance tests.
+4. Explore a staged transition from the current centralized coordinator to resilient peer-to-peer discovery and transport without overstating decentralization.
+5. Improve automated tests, fuzz/property-based tests, threat models, contributor documentation, and issue/PR review.
+6. Make the project easier for external contributors to understand and run through clearer architecture notes and reproducible examples.
+
+Claude-generated code or recommendations will not be treated as trusted by default. The maintainer will inspect changes, run relevant tests, and document limitations. No credentials, private data, or confidential workloads will be submitted.
+
+## 4. Current implementation — evidence-backed
+
+Implemented on the `security/hardening-v1` branch:
+- Express and Socket.IO coordinator with separate guest, worker, and developer role tokens.
+- Exact-origin allowlisting, bounded payloads, connection caps, and job-submission rate limits.
+- Atomic JSON-backed task persistence, task leases, retry limits, and recovery after coordinator restart or expired leases.
+- Authenticated task submission, worker heartbeat/claim/completion/failure, and task-status API.
+- Opt-in Node.js worker agent with basic host telemetry.
+- JavaScript and Python execution in disposable Docker containers with no network, read-only root filesystem, non-root UID, dropped capabilities, no-new-privileges, resource limits, bounded output, and hard timeouts.
+- Dashboard output rendered as text rather than injected HTML.
+- Automated tests and GitHub Actions CI.
+
+Latest recorded CI evidence in PR #3: run 47765123329 succeeded; 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; npm audit reported no high/critical advisories and zero vulnerabilities at that run. Re-run CI on the final submission commit because dependency and CI results can change.
+
+## 5. Known limitations — disclose clearly
+
+- The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
+- Worker agents currently share a worker-role token; per-device identity, enrollment, and revocation are not implemented.
+- Workers can submit fabricated results. A SHA-256 digest is an output fingerprint, not proof of correct computation.
+- The JSON persistence layer is single-coordinator only; it is not suitable for horizontal multi-coordinator operation.
+- Docker socket access is effectively host-root access. Workers must run on dedicated disposable VMs; containers share the host kernel. Hostile public workloads need a stronger isolation boundary such as microVMs.
+- No production billing/reward ledger, tenant isolation, signed workload manifests, or independent penetration test is included.
+- No production deployment or independently verified adoption metrics are claimed.
+
+## 6. Submission readiness checklist
+
+- [ ] Confirm the applicant is applying as an individual maintainer/contributor and meets the program's current age, country, GitHub-account-age, recent-activity, and license requirements.
+- [ ] Confirm the exact current eligibility routes and thresholds on Anthropic's official application page.
+- [ ] Confirm that all code and documentation being licensed can legally be released under MIT, including any employer/client or third-party contributions.
+- [ ] Ensure the MIT LICENSE and the reviewed project state are visible on the repository's default branch, not only on a feature branch.
+- [ ] Merge or otherwise publish the reviewed changes to the default branch only after final human review and CI success.
+- [ ] Re-run CI on the final default-branch commit and preserve the run URL.
+- [ ] Gather genuine public evidence for reach and impact; do not substitute personal commits in an owned repository for external merged contributions.
+- [ ] Replace bracketed evidence fields above with verified numbers/URLs, or explicitly say the project is early-stage and those metrics are not yet available.
+- [ ] Review the final application text for accuracy and submit it personally.
+
+## 7. Official application
+
+https://claude.com/contact-sales/claude-for-oss
