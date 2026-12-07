@@ -188,7 +188,7 @@
                 <div class="role-card" onclick="initApp('desktop-worker')" style="border-top: 4px solid var(--warning);">
                     <div class="role-icon" style="color: var(--warning); background: rgba(255,181,71,0.1);"><i data-lucide="monitor"></i></div>
                     <h3>Desktop Node (Hybrid)</h3>
-                    <p>Register a worker node. Remote workload execution is currently disabled for safety.</p>
+                    <p>Register this browser for telemetry only. Install the separate Docker worker agent to execute jobs.</p>
                 </div>
                 <div class="role-card" onclick="initApp('mobile-worker')" style="border-top: 4px solid var(--primary);">
                     <div class="role-icon" style="color: var(--primary); background: rgba(0,208,132,0.1);"><i data-lucide="smartphone"></i></div>
@@ -220,12 +220,8 @@
                     </div>
                     <div class="ide-toolbar">
                         <select id="job-runtime" onchange="switchIdeLanguage()">
-                            <option value="python">Language: Python 3.11 (Pyodide Node)</option>
-                            <option value="javascript">Language: JavaScript (V8 Node)</option>
-                        </select>
-                        <select id="job-priority">
-                            <option value="2">Priority: Normal Queue</option>
-                            <option value="4">Priority: Realtime (Bypass)</option>
+                            <option value="python">Language: Python 3.12 (Docker worker)</option>
+                            <option value="javascript">Language: JavaScript (Node.js 22 worker)</option>
                         </select>
                     </div>
                     <textarea id="job-payload"></textarea>
