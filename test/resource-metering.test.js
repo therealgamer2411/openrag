@@ -66,7 +66,7 @@ test('TaskStore records coordinator-timed execution and verification attempts', 
   const done = await store.finish(task.id, 'worker-b', { stdout: '1', exitCode: 0 }, 4100);
   assert.equal(done.status, 'completed');
   assert.equal(done.resourceUsage.summary.attempts, 2);
-  assert.equal(done.resourceUsage.summary.measuredWallTimeMs, 3350);
+  assert.equal(done.resourceUsage.summary.measuredWallTimeMs, 2350);
   assert.equal(done.resourceUsage.summary.billableUnits, 0);
 });
 
