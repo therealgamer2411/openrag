@@ -22,4 +22,4 @@ jobs:
       - name: Dependency audit report
         run: |
           npm audit --json > npm-audit.json || true
-          node -e "const a=require('./npm-audit.json'); console.log('Dependency audit:', JSON.stringify(a.metadata && a.metadata.vulnerabilities)); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', fix=' + JSON.stringify(v.fixAvailable));"
+          node -e "const a=require('./npm-audit.json'); console.log('Dependency audit:', JSON.stringify(a.metadata && a.metadata.vulnerabilities)); for (const [name, v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + JSON.stringify({severity:v.severity,range:v.range,nodes:v.nodes,fixAvailable:v.fixAvailable,via:v.via}));"
