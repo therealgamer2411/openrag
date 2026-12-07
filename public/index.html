@@ -345,15 +345,10 @@
             }
         }, 600);
 
-        let socket, role = "", pyodide = null, currentLease = null, devBudget = 5000;
+        let socket, role = "";
         let codeEditor;
-        
-        // WORKER STATE
-        let workerSimulatedCpu = 15;
-        let workerSimulatedRam = 30;
-        let workerIsExecuting = false;
-        let telemetryInterval = null;
 
+        // Live worker telemetry only; no synthetic nodes are displayed.
         // MAP STATE
         let mapNodes = [];
         let currentActiveWorker = null;
