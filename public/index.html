@@ -467,7 +467,7 @@
         }
 
         const pythonSnippet = "import hashlib\nimport time\n\nstart_time = time.time()\nprint('🌍 OpenRAG Edge Node Activated!')\nprint('⚙️ Initiating Proof of Work...')\n\ndata = 'OpenRAG_Block_99'\nnonce = 0\nwhile True:\n    text = f'{data}{nonce}'.encode('utf-8')\n    if hashlib.sha256(text).hexdigest().startswith('0000'): break\n    nonce += 1\n\nprint(f'✅ Block Solved! Nonce: {nonce}')\nprint(f'⏱️ Time: {(time.time() - start_time) * 1000:.2f} ms')";
-        const jsSnippet = "const start = Date.now();\nlet output = '🌍 OpenRAG V8 Node Activated!\\n';\noutput += '⚙️ Discovering Primes...\\n';\n\nlet primesFound = 0;\nfor (let num = 2; num < 30000; num++) {\n    let isPrime = true;\n    for (let i = 2; i <= Math.sqrt(num); i++) {\n        if (num % i === 0) { isPrime = false; break; }\n    }\n    if (isPrime) primesFound++;\n}\n\noutput += `✅ Found ${primesFound} primes!\\n`;\noutput += `⏱️ Execution: ${Date.now() - start} ms`;\nreturn output;";
+        const jsSnippet = "const start = Date.now();\nlet output = '🌍 OpenRAG V8 Node Activated!\\n';\noutput += '⚙️ Discovering Primes...\\n';\n\nlet primesFound = 0;\nfor (let num = 2; num < 30000; num++) {\n    let isPrime = true;\n    for (let i = 2; i <= Math.sqrt(num); i++) {\n        if (num % i === 0) { isPrime = false; break; }\n    }\n    if (isPrime) primesFound++;\n}\n\noutput += `✅ Found ${primesFound} primes!\\n`;\noutput += `⏱️ Execution: ${Date.now() - start} ms`;\nconsole.log(output);";
 
         function addFeedEvent(containerId, event) {
             const el = document.getElementById(containerId);
@@ -475,8 +475,22 @@
             const time = new Date().toLocaleTimeString('en-US', { hour12: false });
             let badgeClass = `badge-${event.severity || 'INFO'}`;
             let msgText = event.msg || JSON.stringify(event.reason || event.jobId || event.type);
-            const html = `<div class="feed-item fade-in"><div class="feed-time">${time}</div><div><span class="badge ${badgeClass}">${event.type || 'EVENT'}</span> <span style="color:var(--text); margin-left: 5px;">${msgText}</span></div></div>`;
-            el.insertAdjacentHTML('afterbegin', html);
+            const item = document.createElement('div');
+            item.className = 'feed-item fade-in';
+            const timeNode = document.createElement('div');
+            timeNode.className = 'feed-time';
+            timeNode.textContent = time;
+            const body = document.createElement('div');
+            const badge = document.createElement('span');
+            badge.className = 'badge ' + (event.severity || 'INFO');
+            badge.textContent = event.type || 'EVENT';
+            const message = document.createElement('span');
+            message.style.color = 'var(--text)';
+            message.style.marginLeft = '5px';
+            message.textContent = String(msgText);
+            body.append(badge, message);
+            item.append(timeNode, body);
+            el.prepend(item);
             if (el.children.length > 50) el.lastElementChild.remove();
         }
 
@@ -490,8 +504,19 @@
             if(type === 'warn') colorCls = 'log-warn';
             if(type === 'err') colorCls = 'log-err';
             
-            const html = `<div class="log-line"><span class="log-time">[${time}]</span><span class="log-src">core:</span><span class="${colorCls}">${msg}</span></div>`;
-            term.insertAdjacentHTML('beforeend', html);
+            const line = document.createElement('div');
+            line.className = 'log-line';
+            const timestamp = document.createElement('span');
+            timestamp.className = 'log-time';
+            timestamp.textContent = '[' + time + ']';
+            const source = document.createElement('span');
+            source.className = 'log-src';
+            source.textContent = 'core:';
+            const message = document.createElement('span');
+            message.className = colorCls;
+            message.textContent = String(msg);
+            line.append(timestamp, source, message);
+            term.appendChild(line);
             term.scrollTop = term.scrollHeight;
         }
 
