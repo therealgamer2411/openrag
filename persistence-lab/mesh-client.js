@@ -59,6 +59,15 @@
   async function updateQueueCount() {
     queueElement.textContent = String((await all('outbox')).length);
   }
+  async function pruneLocalStores() {
+    const now = Date.now();
+    const seen = await all('seen');
+    for (const item of seen) if (now - item.seenAt > Protocol.MAX_AGE_MS * 2) await remove('seen', item.id);
+    const outbox = await all('outbox');
+    for (const item of outbox) if (!Protocol.validateEnvelope(item.envelope, now).ok) await remove('outbox', item.id);
+    const messages = (await all('messages')).sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt));
+    for (const item of messages.slice(500)) await remove('messages', item.id);
+  }
   function updatePeers() {
     peersElement.textContent = Array.from(connections.keys()).join('\n') || 'لا توجد اتصالات مباشرة';
     statusElement.textContent = connections.size + ' اتصال مباشر';
@@ -192,6 +201,7 @@
   async function boot() {
     if (!window.Peer) throw new Error('PeerJS library did not load');
     db = await openDb();
+    await pruneLocalStores();
     const stored = localStorage.getItem('openrag-mesh-node-id');
     nodeId = stored || crypto.randomUUID();
     localStorage.setItem('openrag-mesh-node-id', nodeId);
