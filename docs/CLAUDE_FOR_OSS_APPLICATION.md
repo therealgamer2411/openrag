@@ -29,7 +29,19 @@ The public GitHub repository metadata currently reports:
 
 These are a dated snapshot, not permanent figures. Refresh them immediately before submission. Do not inflate them or substitute commits in the maintainer's own repository for external contributors' merged pull requests.
 
-## 3. Draft answer — project reach and impact
+## 3. Applicant eligibility checkpoint
+
+- **Individual / age:** The application is for an individual maintainer, not for Media First as an organization. The applicant must meet the program's age requirement.
+- **Country:** Egypt is listed in Anthropic's Supported Regions Policy effective 12 November 2026: https://www.anthropic.com/legal/supported-regions
+- **Recent public activity:** Verified. The maintainer's public commits to this repository occurred on 7 December 2026.
+- **GitHub account age:** Not independently verified from the public GitHub user record in this audit. Before applying, confirm the account's exact `created_at` date is at least two years before the application date.
+- **OSI-approved license:** MIT is present on the proposed `security/hardening-v1` branch, but not on `main` yet. The final public default branch must contain the reviewed license and code.
+- **Quantitative maintainer tracks:** No current evidence supports the program's dependent-repository, dependent-package, monthly-download, 100 external merged PR, 20 external contributor, recognized-foundation, or OpenSSF criticality thresholds.
+- **Discretionary route:** Anthropic's official page says applicants who do not meet the listed thresholds may still apply if they maintain something the ecosystem quietly depends on. This is discretionary; OpenRAG's current public reach is very early-stage, so approval should not be expected.
+
+Official program criteria: https://claude.com/contact-sales/claude-for-oss
+
+## 4. Draft answer — project reach and impact
 
 OpenRAG Grid addresses an infrastructure gap: making distributed compute experiments accessible through a transparent, inspectable open-source implementation rather than a closed service. The project is being developed from Egypt by Mohamed Abdallah, with the technical work associated with Stack Core Systems / Media First.
 
@@ -43,7 +55,7 @@ The project is early-stage and currently has no demonstrated download, dependent
 - External users, deployments, or research collaborators: [public evidence with permission]
 - Public demo or reproducible benchmark: [URL and measured results]
 
-## 4. Draft answer — how Claude will be used
+## 5. Draft answer — how Claude will be used
 
 Claude will be used as an engineering assistant for the project’s open-source development, with changes reviewed and tested by the maintainer before acceptance. The intended work is:
 
@@ -56,7 +68,7 @@ Claude will be used as an engineering assistant for the project’s open-source 
 
 Claude-generated code or recommendations will not be treated as trusted by default. The maintainer will inspect changes, run relevant tests, and document limitations. No credentials, private data, or confidential workloads will be submitted.
 
-## 5. Current implementation — evidence-backed
+## 6. Current implementation — evidence-backed
 
 Implemented on the `security/hardening-v1` branch:
 - Express and Socket.IO coordinator with separate guest, worker, and developer role tokens.
@@ -70,7 +82,7 @@ Implemented on the `security/hardening-v1` branch:
 
 Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests passed, 0 failed, 0 skipped; Docker integration checks ran; npm audit reported no high/critical advisories and zero vulnerabilities at that run. A new run was triggered for the application-readiness documentation commit and must pass before merge. Re-run CI on the final submission commit because dependency and CI results can change.
 
-## 6. Known limitations — disclose clearly
+## 7. Known limitations — disclose clearly
 
 - The current architecture is a centralized coordinator with worker agents, not decentralized P2P.
 - Worker agents currently share a worker-role token; per-device identity, enrollment, and revocation are not implemented.
@@ -80,7 +92,7 @@ Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests pass
 - No production billing/reward ledger, tenant isolation, signed workload manifests, or independent penetration test is included.
 - No production deployment or independently verified adoption metrics are claimed.
 
-## 7. Submission readiness checklist
+## 8. Submission readiness checklist
 
 - [ ] Confirm the applicant is applying as an individual maintainer/contributor and meets the program's current age, country, GitHub-account-age, recent-activity, and license requirements.
 - [ ] Confirm the exact current eligibility routes and thresholds on Anthropic's official application page.
@@ -93,10 +105,10 @@ Latest previously verified CI evidence: run 47765123329 succeeded; 13 tests pass
 - [ ] Refresh the public reach snapshot immediately before submission.
 - [ ] Review the final application text for accuracy and submit it personally.
 
-## 8. License and provenance review
+## 9. License and provenance review
 
 A first-pass lockfile/CDN audit is recorded in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). One transitive package, `xmlhttprequest-ssl@2.1.2`, has no SPDX license field in the lockfile; its upstream repository license and package README indicate MIT, as recorded in the notices file. The Lucide CDN URL has been pinned to version 1.88.0; the dashboard still loads third-party assets from CDNs at runtime.
 
-## 9. Official application
+## 10. Official application
 
 https://claude.com/contact-sales/claude-for-oss
