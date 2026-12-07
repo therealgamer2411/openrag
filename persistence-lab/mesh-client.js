@@ -73,23 +73,44 @@
     const destinations = Array.from(connections.entries()).filter(([id, connection]) =>
       id !== excludedPeer && !envelope.path.includes(id) && connection.open
     );
-    for (const [, connection] of destinations) sendRaw(connection, { type: 'mesh-envelope', envelope });
+    let sent = 0;
+    for (const [, connection] of destinations) {
+      if (sendRaw(connection, { type: 'mesh-envelope', envelope })) sent++;
+    }
     await updateQueueCount();
-    return destinations.length;
+    return sent;
   }
   async function flushOutbox(connection) {
     const items = await all('outbox');
     let sent = 0;
     for (const item of items) {
+      const check = Protocol.validateEnvelope(item.envelope);
+      if (!check.ok) { await remove('outbox', item.id); continue; }
       if (item.envelope.path.includes(connection.peer)) continue;
       if (sendRaw(connection, { type: 'mesh-envelope', envelope: item.envelope })) sent++;
     }
     if (sent) log('OUTBOX_FLUSH', sent + ' queued envelopes offered to ' + connection.peer);
+    await updateQueueCount();
+  }
+  async function persistReceived(envelope, forwarded) {
+    const stores = forwarded ? ['seen', 'messages', 'outbox'] : ['seen', 'messages'];
+    const tx = db.transaction(stores, 'readwrite');
+    tx.objectStore('seen').put({ id: envelope.id, seenAt: Date.now(), origin: envelope.origin });
+    tx.objectStore('messages').put({
+      id: envelope.id, receivedAt: new Date().toISOString(), origin: envelope.origin,
+      kind: envelope.kind, payload: envelope.payload, hops: envelope.hops, path: envelope.path
+    });
+    if (forwarded) tx.objectStore('outbox').put({ id: forwarded.id, envelope: forwarded, queuedAt: Date.now() });
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted')); });
   }
   async function receiveEnvelope(connection, envelope) {
     const check = Protocol.validateEnvelope(envelope);
     if (!check.ok) {
       log('DROP_INVALID', check.reason);
+      return;
+    }
+    if (!Protocol.matchesPreviousHop(envelope, connection.peer)) {
+      log('DROP_SPOOFED_PATH', 'last route hop does not match direct peer ' + connection.peer);
       return;
     }
     if (envelope.path.includes(nodeId)) {
@@ -102,17 +123,19 @@
       sendRaw(connection, { type: 'mesh-ack', id: envelope.id });
       return;
     }
-    await put('seen', { id: envelope.id, seenAt: Date.now(), origin: envelope.origin });
-    await put('messages', { id: envelope.id, receivedAt: new Date().toISOString(), origin: envelope.origin, kind: envelope.kind, payload: envelope.payload, hops: envelope.hops, path: envelope.path });
+    const forwarded = Protocol.forwardEnvelope(envelope, nodeId);
+    // Persist the seen marker and relay copy in one transaction before ACK.
+    // If the tab crashes after ACK, the relay copy is still recoverable.
+    await persistReceived(envelope, forwarded);
     sendRaw(connection, { type: 'mesh-ack', id: envelope.id });
     if (Protocol.shouldDeliver(envelope, nodeId)) {
       log('DELIVER', envelope.kind + ' from ' + envelope.origin + ': ' + String(envelope.payload.text || JSON.stringify(envelope.payload)));
-    } else {
+    } else if (forwarded) {
       log('RELAY', envelope.id + ' toward ' + envelope.destination);
+    } else {
+      log('TTL_END', envelope.id + ' reached its hop limit');
     }
-    const forwarded = Protocol.forwardEnvelope(envelope, nodeId);
     if (!forwarded) return;
-    await put('outbox', { id: forwarded.id, envelope: forwarded, queuedAt: Date.now() });
     await sendEnvelopeToPeers(forwarded, connection.peer);
     await updateQueueCount();
   }
