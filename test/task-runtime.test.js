@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { TaskStore } = require('../lib/task-store');
 const { buildDockerArgs } = require('../lib/docker-executor');
+const { createApplication } = require('../server');
 
 function tempState(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'openrag-test-'));
@@ -45,4 +46,43 @@ test('Docker command denies network and constrains container resources', () => {
   assert.ok(args.includes('--memory=256m'));
   assert.ok(args.includes('--pids-limit=32'));
   assert.throws(() => buildDockerArgs('shell', 10000), /Unsupported runtime/);
+});
+
+test('HTTP API authenticates developers and leases work only to workers', async t => {
+  const stateFile = tempState(t);
+  process.env.OPENRAG_STATE_FILE = stateFile;
+  process.env.OPENRAG_GUEST_TOKEN = 'g'.repeat(48);
+  process.env.OPENRAG_WORKER_TOKEN = 'w'.repeat(48);
+  process.env.OPENRAG_DEVELOPER_TOKEN = 'd'.repeat(48);
+  process.env.ALLOWED_ORIGINS = 'http://localhost';
+  const runtime = createApplication();
+  await new Promise(resolve => runtime.server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await runtime.close(); });
+  const base = 'http://127.0.0.1:' + runtime.server.address().port;
+  const denied = await fetch(base + '/api/jobs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runtime: 'javascript', code: '1+1' }) });
+  assert.equal(denied.status, 401);
+  const createdResponse = await fetch(base + '/api/jobs', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_DEVELOPER_TOKEN },
+    body: JSON.stringify({ runtime: 'javascript', code: 'console.log(2+2)' })
+  });
+  assert.equal(createdResponse.status, 202);
+  const created = (await createdResponse.json()).task;
+  const claimResponse = await fetch(base + '/api/worker/claim', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
+    body: JSON.stringify({ workerId: 'test-worker' })
+  });
+  const claimed = (await claimResponse.json()).task;
+  assert.equal(claimed.id, created.id);
+  const completeResponse = await fetch(base + '/api/worker/complete', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.OPENRAG_WORKER_TOKEN },
+    body: JSON.stringify({ workerId: 'test-worker', taskId: created.id, result: { stdout: '4', stderr: '', exitCode: 0 } })
+  });
+  assert.equal(completeResponse.status, 200);
+  const finalResponse = await fetch(base + '/api/jobs/' + created.id, {
+    headers: { authorization: 'Bearer ' + process.env.OPENRAG_DEVELOPER_TOKEN }
+  });
+  const finalTask = (await finalResponse.json()).task;
+  assert.equal(finalTask.status, 'completed');
+  assert.equal(finalTask.result.stdout, '4');
+  assert.equal(finalTask.code, undefined);
 });
