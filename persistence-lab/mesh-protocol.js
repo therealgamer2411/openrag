@@ -76,6 +76,9 @@
   function shouldDeliver(envelope, nodeId) {
     return envelope.destination === '*' || envelope.destination === nodeId;
   }
+  function matchesPreviousHop(envelope, peerId) {
+    return Boolean(envelope && Array.isArray(envelope.path) && envelope.path[envelope.path.length - 1] === peerId);
+  }
   function forwardEnvelope(envelope, nodeId, now = Date.now()) {
     const valid = validateEnvelope(envelope, now);
     if (!valid.ok || !validNodeId(nodeId) || envelope.path.includes(nodeId) || envelope.destination === nodeId || envelope.ttl <= 1 || envelope.hops >= MAX_TTL) return null;
@@ -88,6 +91,6 @@
   }
   return Object.freeze({
     VERSION, MAX_TTL, MAX_PATH, MAX_PAYLOAD_BYTES, MAX_AGE_MS,
-    validNodeId, createEnvelope, validateEnvelope, shouldDeliver, forwardEnvelope
+    validNodeId, createEnvelope, validateEnvelope, shouldDeliver, matchesPreviousHop, forwardEnvelope
   });
 });
