@@ -129,7 +129,7 @@ The coordinator signs every task lease with Ed25519; workers verify the signatur
 
 ## Tests and validation
 
-Run `npm test`. GitHub Actions runs the Node test suite on pushes and pull requests; maintainers can also trigger the workflow manually from the Actions tab. Tests cover token authentication (including per-worker credentials), task lifecycle and recovery, concurrent worker claims, API role checks, worker leasing, and Docker isolation flags. They do not replace running a real Docker worker, penetration testing, fuzzing, or reviewing the host threat model.
+Run `npm test` for the unit and HTTP suite. Run `npm run smoke` with Docker Engine active to launch a temporary coordinator and two separately authenticated worker agents, execute real JavaScript and Python containers, and verify that each task reaches the completed state only after two worker IDs agree. The smoke test creates temporary credentials and signing keys outside the repository and removes its temporary state when finished. GitHub Actions runs both checks on pushes and pull requests. These checks do not replace physical-device mesh testing, penetration testing, fuzzing, or reviewing the host threat model.
 
 ## Roadmap
 

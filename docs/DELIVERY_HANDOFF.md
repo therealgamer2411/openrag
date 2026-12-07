@@ -47,9 +47,10 @@ Generate separate random secrets (do not reuse values):
 
 Set OPENRAG_GUEST_TOKEN, OPENRAG_WORKER_TOKEN, and OPENRAG_DEVELOPER_TOKEN in .env; set ALLOWED_ORIGINS to the exact origin you will use. For worker agents, configure OPENRAG_WORKER_TOKENS as a JSON map of worker IDs to unique secrets. Keep keys/manifest-private.pem and .env private.
 
-Run checks and start the coordinator:
+Run checks and the full local execution smoke test, then start the coordinator:
 
     npm test
+    npm run smoke
     npm start
 
 The coordinator health endpoint is http://localhost:3000/health. For real job execution, provision a separate disposable worker VM with Docker, copy only keys/manifest-public.pem to it, configure .env.worker, and start the worker with:
@@ -59,6 +60,8 @@ The coordinator health endpoint is http://localhost:3000/health. For real job ex
 Do not run a worker with Docker socket access on a personal workstation or a host containing valuable data. For full deployment details, follow DEPLOYMENT.md and WORKER_SECURITY.md.
 
 ## 3. Automated validation evidence
+
+The CI workflow now pulls the Node.js and Python runtime images, runs `npm run smoke` against a temporary coordinator and two independently authenticated worker processes, and verifies actual Docker execution plus cross-worker result agreement for both supported languages. Latest verified run: [47833494033](https://github.com/therealgamer2411/openrag/actions/runs/47833494033) (push) and [47833499669](https://github.com/therealgamer2411/openrag/actions/runs/47833499669) (pull request) — JavaScript and Python tasks both reached verified completion with two distinct worker IDs; 26 automated tests passed, zero failed or skipped, and `npm audit --audit-level=high` reported zero vulnerabilities. This is a real Docker-backed process-level test, but it still runs on one CI host; it is not a multi-host network test or a physical-device mesh test.
 
 The current development PRs report successful CI runs:
 
@@ -75,8 +78,8 @@ The corresponding pull-request CI runs are linked from PRs #3, #4, and #5. CI co
 ## 4. Manual acceptance tests required before claiming operational readiness
 
 - [ ] Start coordinator and confirm GET /health returns HTTP 200.
-- [ ] Submit a JavaScript task and confirm a worker claims and executes it.
-- [ ] Repeat with a Python task.
+- [x] Automated smoke test: submit and execute a JavaScript task in Docker and verify matching results from two distinct worker IDs.
+- [x] Automated smoke test: repeat execution and two-worker verification for Python.
 - [ ] Confirm one worker result remains in verifying and is not exposed as completed.
 - [ ] Confirm a second distinct worker with matching output completes the task.
 - [ ] Confirm a deliberately different result is handled by the third-worker majority rule or ends as verification_failed.
