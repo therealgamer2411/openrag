@@ -21,9 +21,9 @@ Pre-pull the images on the worker host before enabling it: `docker pull node:22-
 ## Worker setup
 
 1. Assign the device a stable `OPENRAG_WORKER_ID` (for example `worker-01`) and generate a unique token of at least 32 random characters.
-2. Add the exact ID-to-token pair to `OPENRAG_WORKER_TOKENS` on the coordinator as a JSON object. Do not reuse a token for another worker.
+2. Add the exact ID-to-token pair to `OPENRAG_WORKER_TOKENS` on the coordinator as a JSON object. Do not reuse a token for another worker. Keep the separate `OPENRAG_WORKER_TOKEN` role secret configured for browser-only telemetry sessions; it is not accepted by worker HTTP endpoints while the map is enabled.
 3. Copy `.env.worker.example` to `.env.worker`, set the coordinator HTTPS URL, the same `OPENRAG_WORKER_ID`, and that device's unique `OPENRAG_WORKER_TOKEN`.
 4. Run `docker compose -f docker-compose.worker.yml up --build -d`.
 5. If a worker host is lost or compromised, remove its entry from `OPENRAG_WORKER_TOKENS` and restart the coordinator; other workers keep their separate credentials.
 
-For local development only, leaving `OPENRAG_WORKER_TOKENS` unset keeps the shared `OPENRAG_WORKER_TOKEN` fallback. Per-worker static credentials improve isolation and revocation, but they are not hardware-backed identity or automated enrollment. Signed job manifests, independent result verification, and a formal enrollment lifecycle remain required before production use.
+For local development only, leaving `OPENRAG_WORKER_TOKENS` unset makes the shared `OPENRAG_WORKER_TOKEN` usable by worker HTTP endpoints as well. Per-worker static credentials improve isolation and revocation, but they are not hardware-backed identity or automated enrollment. Signed job manifests, independent result verification, and a formal enrollment lifecycle remain required before production use.
