@@ -23,7 +23,7 @@ test('does not invent duration for attempts interrupted by coordinator restart',
     activeAttempt: { workerId: 'worker-b', phase: 'verify', runtime: 'python', startedAtMs: 1000 },
     resourceUsage: { version: 1, attempts: [] }
   };
-  const record = appendAttempt(task, null, 'coordinator_restart', { reason: 'duration unavailable after process restart' });
+  const record = appendAttempt(task, null, 'coordinator_restart', { unknownDuration: true, reason: 'duration unavailable after process restart' });
   assert.equal(record.elapsedMs, null);
   assert.equal(record.measurement, 'unavailable');
   assert.equal(summarizeResourceUsage(task.resourceUsage).interrupted, 1);
