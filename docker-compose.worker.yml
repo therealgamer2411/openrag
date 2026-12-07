@@ -9,6 +9,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./keys/manifest-public.pem:/run/openrag-keys/manifest-public.pem:ro
+      - worker-identity-data:/var/lib/openrag
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid
@@ -16,3 +17,6 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+volumes:
+  worker-identity-data:
