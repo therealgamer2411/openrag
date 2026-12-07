@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenRAG Enterprise Federation</title>
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
@@ -540,7 +539,18 @@
                 }, 300);
             }, 1000);
 
-            socket = io(window.location.origin);
+            const tokenKey = 'openrag-token-' + role;
+            let accessToken = sessionStorage.getItem(tokenKey);
+            if (!accessToken) {
+                accessToken = window.prompt('Enter the access token for the ' + role + ' role:') || '';
+                if (accessToken) sessionStorage.setItem(tokenKey, accessToken);
+            }
+            socket = io(window.location.origin, { auth: { role, token: accessToken } });
+            socket.on('connect_error', (error) => {
+                addFeedEvent(role === 'guest' ? 'global-feed' : 'worker-terminal', {
+                    type: 'SECURITY', severity: 'ERROR', msg: 'Connection rejected: ' + error.message
+                });
+            });
 
             socket.on('connect', () => {
                 if(role === 'guest') {
@@ -589,110 +599,38 @@
                 }
             });
 
-            // UNIVERSAL WORKER LOGIC (HYBRID NODE FIX)
+            // WORKER REGISTRATION — workload execution is intentionally disabled.
             if (role.includes('worker')) {
-                let pyodideOutput = ""; 
-                
-                logToWorkerTerminal('Booting Universal Edge Environment...', 'msg');
-
-                // ⚡ CORE FIX: Every Node now registers with BOTH Python and Javascript capabilities!
+                logToWorkerTerminal('Connecting as a registered worker. Remote code execution is disabled for safety.', 'warn');
                 socket.emit('NODE_REGISTER', {
-                    wallet: `WK_${Math.random().toString(36).substring(5).toUpperCase()}`,
-                    geo: { physicalCountry: "Egypt", networkCountry: "Kenya" },
-                    capabilities: { platform: navigator.platform, cpu: 8 },
-                    runtimes: [
-                        { type: "python", version: "3.11", status: "Ready", wasm: true },
-                        { type: "javascript", version: "ES6", status: "Ready", wasm: false }
-                    ]
+                    geo: { physicalCountry: 'Unknown' },
+                    capabilities: { platform: navigator.platform, cpu: navigator.hardwareConcurrency || 1 },
+                    runtimes: []
                 });
-
-                // Load Pyodide in the background for ALL workers to make them true Universal Nodes
-                try {
-                    logToWorkerTerminal('Fetching Pyodide runtime (v0.25.0)...', 'msg');
-                    pyodide = await loadPyodide({
-                        stdout: (text) => { pyodideOutput += text + '\n'; logToWorkerTerminal(`[STDOUT] ${text}`, 'msg'); },
-                        stderr: (text) => { pyodideOutput += '[ERROR] ' + text + '\n'; logToWorkerTerminal(`[STDERR] ${text}`, 'err'); }
-                    });
-                    logToWorkerTerminal('Python 3.11 Secure Sandbox Isolated.', 'success');
-                } catch (e) { logToWorkerTerminal('Python Sandbox Error: ' + e.message, 'err'); }
-                
-                logToWorkerTerminal('Native JavaScript V8 Engine Ready.', 'success');
-
+                socket.on('NODE_REGISTERED', (data) => {
+                    document.getElementById('w-status').innerText = 'CONNECTED / SAFE MODE';
+                    logToWorkerTerminal('Registered node: ' + data.federationId + '. Waiting for a trusted isolated runner integration.', 'success');
+                });
                 socket.on('BALANCE_UPDATE', (data) => {
-                    document.getElementById('w-balance').innerText = `${data.balance} 🐚`;
-                    document.getElementById('w-status').innerText = 'AVAILABLE';
-                    document.getElementById('w-status').style.color = 'var(--primary)';
-                    logToWorkerTerminal(`Connection Established. Ledger synced.`, 'success');
-                    
-                    if(!telemetryInterval) {
-                        telemetryInterval = setInterval(() => {
-                            workerSimulatedCpu = workerIsExecuting ? Math.floor(Math.random() * 20) + 75 : Math.floor(Math.random() * 15) + 5;
-                            workerSimulatedRam = workerIsExecuting ? Math.floor(Math.random() * 10) + 60 : Math.floor(Math.random() * 5) + 30;
-                            
-                            document.getElementById('w-cpu').innerText = `${workerSimulatedCpu}%`;
-                            document.getElementById('w-ram').innerText = `${workerSimulatedRam}%`;
-                            socket.emit('NODE_HEARTBEAT', { cpuUsage: workerSimulatedCpu, memoryUsage: workerSimulatedRam });
-                        }, 3000);
-                    }
+                    document.getElementById('w-balance').innerText = (data.balance || 0) + ' 🐚';
                 });
-
-                // DYNAMIC EXECUTION BASED ON JOB RUNTIME
-                socket.on('JOB_EXECUTE', async (data) => {
-                    workerIsExecuting = true;
-                    document.getElementById('w-status').innerText = 'EXECUTING';
-                    document.getElementById('w-status').style.color = 'var(--danger)';
-                    document.getElementById('job-monitor').classList.add('executing');
-                    document.getElementById('w-job-title').innerText = `JOB: ${data.jobId.split('_').pop()}`;
-                    document.getElementById('w-job-sub').innerHTML = `Lease: <span style="color:var(--danger);">LOCKED 🔒</span>`;
-
-                    logToWorkerTerminal(`Scheduler assigned Lease for Job ${data.jobId} [${data.runtime.toUpperCase()}]`, 'warn');
-                    logToWorkerTerminal(`Locking Node & executing payload...`, 'msg');
-                    
-                    currentLease = setInterval(() => socket.emit('JOB_HEARTBEAT', { jobId: data.jobId }), 5000);
-
-                    let finalResult = "";
-                    try {
-                        if (data.runtime === 'python') {
-                            if (pyodide) {
-                                pyodideOutput = ""; 
-                                let evalResult = await pyodide.runPythonAsync(data.payload);
-                                finalResult = pyodideOutput;
-                                if (evalResult !== undefined && evalResult !== null) finalResult += (finalResult ? "\n" : "") + evalResult.toString();
-                                finalResult = finalResult.trim();
-                            } else {
-                                finalResult = "Error: Python runtime failed to load.";
-                            }
-                        } else {
-                            // Run as JavaScript
-                            let jsResult = new Function(data.payload)();
-                            finalResult = jsResult !== undefined ? String(jsResult) : "Executed Successfully";
-                        }
-                        
-                        if (!finalResult) finalResult = "Executed Successfully (No output generated)";
-                    } catch (e) { 
-                        finalResult = `Error: ${e.message}`; 
-                        logToWorkerTerminal(`Execution Failed`, 'err'); 
-                    }
-
-                    clearInterval(currentLease);
-                    
-                    setTimeout(() => {
-                        logToWorkerTerminal(`Execution complete. Uploading Proof of Compute...`, 'success');
-                        socket.emit('JOB_COMPLETE', { jobId: data.jobId, result: finalResult });
-                        
-                        workerIsExecuting = false;
-                        document.getElementById('w-status').innerText = 'AVAILABLE';
-                        document.getElementById('w-status').style.color = 'var(--primary)';
-                        document.getElementById('job-monitor').classList.remove('executing');
-                        document.getElementById('w-job-title').innerText = `AWAITING JOBS`;
-                        document.getElementById('w-job-sub').innerHTML = `Lease Status: <span style="color:var(--primary);">AVAILABLE 🔓</span>`;
-                        logToWorkerTerminal(`Lease Released. Ready for next workload.`, 'msg');
-                    }, 1000);
-                });
+                if (!telemetryInterval) {
+                    telemetryInterval = setInterval(() => {
+                        socket.emit('NODE_HEARTBEAT', { cpuUsage: 0, memoryUsage: 0 });
+                    }, 10000);
+                }
             }
 
             // DEV LOGIC
             if (role === 'developer') {
+                socket.on('JOB_REJECTED', (data) => {
+                    document.getElementById('dev-btn').disabled = false;
+                    document.getElementById('dev-btn').innerHTML = '<i data-lucide="send"></i> Dispatch to Federation (disabled)';
+                    document.getElementById('pipeline').style.display = 'none';
+                    alert(data.reason || 'Job rejected by coordinator.');
+                });
+                socket.on('ACTION_REJECTED', (data) => alert(data.reason || 'Action rejected.'));
+
                 socket.on('JOB_RESULT', (data) => {
                     setPipelineProgress(5);
                     setTimeout(() => {
